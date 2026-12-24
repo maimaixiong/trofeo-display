@@ -8,14 +8,16 @@
 
 本文件是 [`HARDWARE.md`](HARDWARE.md) 的补充记录，不是原厂 BOM。`HARDWARE.md` 中的面板驱动 IC、DDR 容量等条目来自项目原始记录；本文把公开资料与项目记录之间的冲突单独列出，并注明哪些结论仍待实物确认。
 
+原始数据手册及校验清单见 [docs/datasheets/README.md](datasheets/README.md)。
+
 ## 结论
 
 | 部件 | 结论 | 置信度 |
 |---|---|---|
 | 主板 | `CZ-MT1053-V1.02` / `25-08-19`，PCB P/N `50.LD701001B` | 高，来自照片丝印 |
-| 主控 U1 | **Generalplus GP328xxA 系列**，ARM926EJ-S，CPU/系统 513/171 MHz，LQFP128；具体后缀未确认，候选为 **GP328520A / GP328525C** | 家族高，后缀低 |
+| 主控 U1 | **Generalplus GP328xxA 系列**；GP328520A 的 LQFP128、513/171 MHz、128Mb DDR 与实物最匹配；GP328525C 为 LFBGA108，与照片中的 LQFP 不符。最终以 U1 顶部丝印确认 | 家族高，GP328520A 较高 |
 | DDR | 板上无独立 DDR 颗粒；SoC 官方写 Embedded 128Mb DDR SDRAM（16 MB），项目文档记为 8 MiB，二者不一致 | 待确认 |
-| SPI Flash | PUYA 16 Mbit SPI NOR，2 MiB；项目记录为 **P25D16SH**，JEDEC ID `85 60 15`；板上丝印读不清，具体后缀未确认 | 16 Mbit 高，后缀低 |
+| SPI Flash | PUYA 16 Mbit SPI NOR，2 MiB；项目记录为 **P25D16SH**，JEDEC ID `85 60 15`；板上丝印读不清，具体后缀未确认；数据手册见 [docs/datasheets](datasheets/README.md) | 16 Mbit 高，后缀低 |
 | 屏幕 | **462 × 1920**（竖屏；横屏 1920 × 462），4-lane MIPI DSI 条形屏；项目和其他项目称为 **AV092K5U** 系列 | 分辨率/接口高，玻璃型号中 |
 | 屏驱动 IC | **未确认**。Trofeo 项目写 JD9365DA；使用 `AV092K5U-N10` 的 AIC-BarDisplay 项目使用 FL7707N；公开 JD9365DA-H3 手册标称最大 800 × 1280，FL7707N 标称最大 800 × 2047 | 低 |
 | 晶振 Y1 | 32.768 kHz | 高，来自丝印 |
@@ -40,6 +42,17 @@
 
 面板驱动 IC 位于面板侧的 COG/COF 封装，上述照片中不可见；图中没有、也无法从这些照片框出 JD9365DA 或其他驱动 IC。
 
+## 数据手册
+
+本目录收录了主控、SPI Flash 和面板驱动 IC 的公开数据手册；版本、页数、来源和 SHA-256 校验见 [docs/datasheets/README.md](datasheets/README.md)。与本文最相关的文件：
+
+- [Generalplus GP328520A Data Sheet V1.3](datasheets/Generalplus_GP328520A_Data_Sheet_V1.3_20251126.pdf)（LQFP128）
+- [Generalplus GP328525C Data Sheet V1.0](datasheets/Generalplus_GP328525C_Data_Sheet_V1.0_20210827.pdf)（LFBGA108，用于排除）
+- [PUYA P25Q16SH Data Sheet V1.9](datasheets/PUYA_P25Q16SH_Data_Sheet_V1.9.pdf)（多 I/O）
+- [PUYA P25D16H Data Sheet 2018](datasheets/PUYA_P25D16H_Data_Sheet_20180306.pdf)（标准/双 I/O）
+- [JD9365DA-H3 Data Sheet V0.01](datasheets/JD9365DA-H3_Data_Sheet_V0.01_20200819.pdf)（候选面板驱动 IC）
+- [FL7707N Data Sheet](datasheets/FL7707N_Data_Sheet_Customer_20230324.pdf)（候选面板驱动 IC）
+
 ## 主控 U1
 
 ### 实机可见信息
@@ -54,22 +67,24 @@ U1 是大尺寸 LQFP 封装，位于 PCB 中央偏左。照片中芯片顶部丝
 
 ### 官方公开规格
 
-Generalplus 的 [GP328520A](https://www.generalplus.com/GP328520A-Jp18V6-phLVMg5I2LN4990SVpnSNproduct_detail) 与 [GP328525C](https://www.generalplus.com/GP328525C-ITxox-phLV47b7LN4991SVpnSNproduct_detail) 产品页均给出：
+Generalplus 的 [GP328520A 产品页](https://www.generalplus.com/GP328520A-Jp18V6-phLVMg5I2LN4990SVpnSNproduct_detail) 和其 Data Sheet V1.3 给出：
 
 - ARM926EJ-S，最高 CPU/system 513/171 MHz
 - **Embedded 128Mb DDR SDRAM（16 MB）**
-- LQFP128、内部 SRAM 最大 238 KB（代理商规格页）
+- **LQFP128**；内部 SRAM 最大 238 KB（代理商规格页）
 - 4-lane MIPI DSI，官方写“面板分辨率最高 1280 × 720 或 720 × 1280”
 - MIPI CSI、TFT-LCD 接口、JPEG CODEC、PPU、16 通道 SPU、USB 2.0 HS device 等
 
+[GP328525C](https://www.generalplus.com/GP328525C-ITxox-phLV47b7LN4991SVpnSNproduct_detail) 的 Data Sheet V1.0 同样给出 513/171 MHz、128Mb DDR 和 4-lane MIPI DSI，但封装为 **LFBGA108**，并集成 2Gb SLC NAND；照片中的 U1 是带引脚的 LQFP，因此 GP328525C 与实物不符。
+
 [GP328503A](https://www.generalplus.com/GP328503A-CQrzw-phLVuhr9LN4996SVpnSNproduct_detail) 是 432/144 MHz 的较低版本，与项目的 513/171 MHz 不匹配，基本可排除。
 
-### 仍未解决的两个差异
+### 数据手册与项目记录的两个差异
 
 1. **DDR 容量**：官方写 128Mb = 16 MB，项目硬件文档写 8 MiB。可能是固件只映射/使用 8 MiB，也可能是文档或样机差异；仅凭照片不能判定。
 2. **MIPI DSI 分辨率**：官方产品页把上限写为 1280 × 720 / 720 × 1280，而本项目使用 462 × 1920（600 × 1920 时序）的面板。一个可能的解释是芯片按像素率/带宽而非单一分辨率规格工作：`600 × 1920 × 48 Hz` 与 `1280 × 720 × 60 Hz` 都约为 55.3 MHz，而全屏刷新正好使用 48 Hz。但这是时序层面的推测，不能当作对具体型号的证明。
 
-因此结论是：**GP328xxA 家族可以确认；GP328520A 和 GP328525C 都符合 513/171 MHz、LQFP128 和嵌入式 DDR 的方向；具体后缀必须读 U1 顶部丝印或向原厂确认。** 本文件不把“GP328520A”写成已确认型号。
+因此结论是：**GP328xxA 家族可以确认；GP328520A 的 LQFP128 封装、513/171 MHz 和嵌入式 DDR 与实物最匹配；GP328525C 因 LFBGA108 封装、GP328503A 因 432/144 MHz 基本排除。** 具体后缀仍建议读 U1 顶部丝印或向原厂确认；本文件把 GP328520A 作为最可能型号，而不是已确认型号。
 
 ## SPI Flash
 
@@ -84,9 +99,15 @@ Generalplus 的 [GP328520A](https://www.generalplus.com/GP328520A-Jp18V6-phLVMg5
 | 公开型号 | 容量/接口 | 电压 | 封装/备注 |
 |---|---|---|---|
 | **P25D16SH-TSH-IR** | 16 Mbit（2 MB × 8），SPI | 2.7–3.6 V | 有商品页标为 SOP8 208mil，也有页面标为 TSSOP8，需按实物确认 |
+| **P25Q16SH** | 16 Mbit，SPI，X1/X2/X4、QPI、DTR | 2.3–3.6 V | PUYA 官方 V1.9；与 P25D16SH/P25Q16H 同列于 JEDEC `85 60 15` 组 |
 | **P25D16H-SSH-IT** | 16 Mbit，SPI，104 MHz | 2.3–3.6 V | SOP-8；立创/JLCPCB 有收录 |
 
-照片中的 8 脚芯片丝印太淡，无法确认最后一位后缀。因此只能确认 **16 Mbit SPI NOR、2 MiB、JEDEC `85 60 15`**；`P25D16SH` 是项目记录，`P25D16H-SSH-IT` 是公开兼容型号之一，不能仅凭照片断言具体后缀。
+官方数据手册：
+
+- [PUYA P25Q16SH V1.9](datasheets/PUYA_P25Q16SH_Data_Sheet_V1.9.pdf)：16 Mbit，X1/X2/X4、QPI、DTR 多 I/O；spiflash 兼容列表把 P25Q16H / P25Q16SH / P25D16SH 归在 JEDEC `85 60 15` 组下。
+- [PUYA P25D16H 2018](datasheets/PUYA_P25D16H_Data_Sheet_20180306.pdf)：16 Mbit，Standard/Dual I/O；不支持 Quad，不能直接当作 P25D16SH 的证据。
+
+照片中的 8 脚芯片丝印太淡，无法确认最后一位后缀。因此只能确认 **16 Mbit SPI NOR、2 MiB、JEDEC `85 60 15`**；`P25D16SH` 是项目记录，`P25D16H-SSH-IT` 和 `P25Q16SH` 是公开兼容型号，不能仅凭照片断言具体后缀。没有找到标题为 `P25D16SH` 的独立公开 PDF。
 
 ## 面板与驱动 IC
 
@@ -116,8 +137,8 @@ Trofeo 项目记录：
 
 公开数据手册的限制：
 
-- [JD9365DA-H3 数据手册](https://dl.espressif.com/AE/esp-iot-solution/JD9365DA-H3_DS_V0.01_20200819.pdf)：最大 **800RGB × 1280 dots**，MIPI DSI，支持 2/3/4 data lane。
-- [FL7707N 数据手册](https://github.com/benklop/screen-adapter/blob/main/720x720-dsi-fl7707n-doc/FL7707N.pdf)：最大 **800RGB × 2047 dots**，MIPI DSI，支持 GIP。
+- [JD9365DA-H3 数据手册](datasheets/JD9365DA-H3_Data_Sheet_V0.01_20200819.pdf)（封面标注 `Confidential`）：最大 **800RGB × 1280 dots**，MIPI DSI，支持 2/3/4 data lane。
+- [FL7707N 数据手册](datasheets/FL7707N_Data_Sheet_Customer_20230324.pdf)：最大 **800RGB × 2047 dots**，MIPI DSI，支持 GIP。
 
 这里的关键矛盾是：
 
@@ -164,11 +185,11 @@ USB 描述符由固件定义，不能用来判断 SoC 型号，但可以用于�
 
 ## 未决问题
 
-1. **U1 具体后缀**：需要清晰的主控顶部丝印或原厂确认，区分 GP328520A / GP328525C 或其他 GP328xxA 变体。
+1. **U1 具体后缀**：GP328520A 目前最符合（LQFP128、513/171 MHz、128Mb DDR）；GP328525C 的 LFBGA108 封装已基本排除。仍需清晰的主控顶部丝印或原厂确认。
 2. **DDR 是 8 MiB 还是 16 MB**：需要原厂资料或固件实际内存映射；不把 8 MiB 当作芯片物理容量结论。
 3. **面板 COG 驱动 IC**：需要拍清面板 COF/FPC 上的驱动 IC 丝印，确认 JD9365DA、FL7707N 还是其他型号。
 4. **屏/背光料号映射**：`T1066P22-01`、`BL-T1066P22-01V0` 需要向模组/背光供应商确认。
-5. **Flash 位号和具体后缀**：核对 `HARDWARE.md` 的 U2 与照片中疑似 U7 的差异；读取芯片表面丝印确认 P25D16SH 还是 P25D16H-SSH 等型号。
+5. **Flash 位号和具体后缀**：核对 `HARDWARE.md` 的 U2 与照片中疑似 U7 的差异；读取芯片表面丝印确认 P25D16SH 还是 P25D16H/P25Q16SH 等型号。没有找到标题为 `P25D16SH` 的独立公开 PDF，本目录收录了 P25Q16SH 和 P25D16H 作为候选参考。
 6. **MIPI DSI 时序规格**：若需要驱动该面板到其他平台，需确认原厂支持的 462 × 1920 时序和驱动 IC 初始化序列；不能直接套用 JD9365DA-H3 手册的 800 × 1280 上限。
 
 ## 数据来源
@@ -179,18 +200,21 @@ USB 描述符由固件定义，不能用来判断 SoC 型号，但可以用于�
 - [jd9365da_init.h](../firmware/include/jd9365da_init.h)
 - [gp328xxa_regs.h](../firmware/include/gp328xxa_regs.h)
 - [USB_PROTOCOL.md](USB_PROTOCOL.md)
+- [数据手册目录](datasheets/README.md)
 
 Generalplus：
 
 - [GP328520A 产品页](https://www.generalplus.com/GP328520A-Jp18V6-phLVMg5I2LN4990SVpnSNproduct_detail)
+- [GP328520A Data Sheet V1.3](datasheets/Generalplus_GP328520A_Data_Sheet_V1.3_20251126.pdf)
 - [GP328525C 产品页](https://www.generalplus.com/GP328525C-ITxox-phLV47b7LN4991SVpnSNproduct_detail)
+- [GP328525C Data Sheet V1.0](datasheets/Generalplus_GP328525C_Data_Sheet_V1.0_20210827.pdf)
 - [GP328503A 产品页](https://www.generalplus.com/GP328503A-CQrzw-phLVuhr9LN4996SVpnSNproduct_detail)
 - [GP328520A 代理商规格页](https://www.vtac.com.tw/productdetail_tw.php?id=111)
 
 驱动 IC / 面板：
 
-- [JD9365DA-H3 数据手册](https://dl.espressif.com/AE/esp-iot-solution/JD9365DA-H3_DS_V0.01_20200819.pdf)
-- [FL7707N 数据手册](https://github.com/benklop/screen-adapter/blob/main/720x720-dsi-fl7707n-doc/FL7707N.pdf)
+- [JD9365DA-H3 数据手册](datasheets/JD9365DA-H3_Data_Sheet_V0.01_20200819.pdf)
+- [FL7707N 数据手册](datasheets/FL7707N_Data_Sheet_Customer_20230324.pdf)
 - [Hiold/AIC-BarDisplay](https://github.com/Hiold/AIC-BarDisplay)
 - [AIC-BarDisplay 的 AV092K5U 面板驱动](https://github.com/Hiold/AIC-BarDisplay/blob/main/bsp/artinchip/drv/display/panel/panel_dsi_fl7707_av092k5u_b.c)
 - [OSHWHub 9.2 寸 USB 机箱副屏](https://oshwhub.com/an_ye/project_tebvlwzd)
@@ -198,6 +222,9 @@ Generalplus：
 
 SPI Flash：
 
+- [PUYA P25Q16SH Data Sheet V1.9](datasheets/PUYA_P25Q16SH_Data_Sheet_V1.9.pdf)
+- [PUYA P25D16H Data Sheet 2018](datasheets/PUYA_P25D16H_Data_Sheet_20180306.pdf)
 - [PUYA P25D16H-SSH-IT（立创）](https://item.szlcsc.com/583132.html)
 - [PUYA P25D16H-SSH-IT（JLCPCB）](https://jlcpcb.com/partdetail/PUYA-P25D16H_SSHIT/C559215)
 - [PUYA P25D16SH 系列商品页](https://www.sekorm.com/Web/Search/channel?searchWord=NML%20series&tab=4)
+- [spiflash 兼容资料](https://spiflash.readthedocs.io/en/latest/chips/856015.html)

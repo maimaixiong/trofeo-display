@@ -30,4 +30,4 @@
 
 ## 延伸记录
 
-拆机照片、标注和公开资料核对见 [硬件分析记录](HARDWARE_ANALYSIS.md)。该文记录了面板驱动 IC（`AV092K5U-N10` 使用 FL7707N）和主控/Flash 具体后缀的未决问题。
+拆机照片、标注和公开资料核对见 [硬件分析记录](HARDWARE_ANALYSIS.md)。该文记录了面板驱动 IC（`AV092K5U-N10` 使用 FL7707N）和主控/Flash 具体后缀的未决问题；芯片数据手册、来源和校验见 [数据手册目录](datasheets/README.md)。
