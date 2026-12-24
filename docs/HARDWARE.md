@@ -27,3 +27,7 @@
 | `0x1C0000..0x1C0FFF` | 自主固件的启动确认记录 |
 
 硬件恢复前请核对 U2 丝印、JEDEC ID 和 3.3 V 电平。[启动槽与原厂 USB 更新协议](BOOT_AND_OTA.md) · [CH347 救砖指南](../tools/recovery/README.md)
+
+## 延伸记录
+
+拆机照片、标注和公开资料核对见 [硬件分析记录](HARDWARE_ANALYSIS.md)。该文记录了面板驱动 IC（`AV092K5U-N10` 使用 FL7707N）和主控/Flash 具体后缀的未决问题。
