@@ -23,8 +23,12 @@
 
 /* Panel refresh profiles (index = settings refresh mode). Only PLL dividers,
  * DSI blanking/D-PHY timing and PPU totals change. Voltage and JD9365DA init
- * registers are NEVER modified. Profile 3 (PHY7) is build-verified only and is
- * not selectable through the settings.
+ * registers are NEVER modified.
+ *
+ * Hardware-hacking experiment: profile 2 (60 Hz) is temporarily switched to
+ * the former profile 3 (PHY7) so it can be exercised through the normal
+ * 60 Hz setting. The previous PHY6 60 Hz profile is kept at index 3 for
+ * reference; it is not selectable through the settings.
  */
 typedef struct {
     uint32_t pclk_div;
@@ -53,14 +57,14 @@ static const disp_timing_t k_timings[] = {
     { 0x00008600u, 0x00008585u, 6u, DSI_H(23u, 23u, 46u), DSI_V_STOCK,
       (19u << 16) | 6u, (7u << 16) | 40u, (11u << 25) | (0x10u << 16) | 0x68u,
       (5u << 25) | (5u << 16) | 28u, 0x7AAu, 0x2A7u, 55u },
-    /* 2: 59.99 Hz. PCLK = BCLK = 513/6 = 85.5 MHz, H_TOTAL 726 */
-    { 0x00008500u, 0x00008585u, 6u, DSI_H(20u, 20u, 86u), DSI_V_STOCK,
-      (19u << 16) | 6u, (7u << 16) | 40u, (11u << 25) | (0x10u << 16) | 0x68u,
-      (5u << 25) | (5u << 16) | 28u, 0x7AAu, 0x2D5u, 60u },
-    /* 3: 59.99 Hz PHY7. BCLK 513/5 = 102.6 MHz (build-verified only) */
+    /* 2: 59.99 Hz experiment: PHY7, BCLK 513/5 = 102.6 MHz (was profile 3) */
     { 0x00008500u, 0x00008484u, 7u, DSI_H(24u, 24u, 103u), DSI_V_STOCK,
       (23u << 16) | 8u, (8u << 16) | 49u, (14u << 25) | (0x10u << 16) | 0x68u,
       (5u << 25) | (7u << 16) | 34u, 0x7AAu, 0x2D5u, 60u },
+    /* 3: previous 60 Hz profile, PHY6. Hidden reference, not selectable */
+    { 0x00008500u, 0x00008585u, 6u, DSI_H(20u, 20u, 86u), DSI_V_STOCK,
+      (19u << 16) | 6u, (7u << 16) | 40u, (11u << 25) | (0x10u << 16) | 0x68u,
+      (5u << 25) | (5u << 16) | 28u, 0x7AAu, 0x2D5u, 60u },
 };
 
 #define DISP_TIMING_COUNT (sizeof(k_timings) / sizeof(k_timings[0]))
@@ -282,7 +286,7 @@ static void draw_test_background(volatile uint16_t *fb) {
     fill_rect(fb, DISP_FB_HEIGHT - 6u, 0u, 6u, DISP_FB_WIDTH, 0xFFFFu);
     draw_label(fb, 20u, 240u, "LEFT");
     draw_label(fb, 1780u, 240u, "R");
-    draw_label(fb, 865u, 240u, "TROFEO V0.10");
+    draw_label(fb, 865u, 240u, "TROFEO PHY7");
 }
 
 void display_draw_standby(uint32_t fb_addr) {
