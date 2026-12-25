@@ -39,15 +39,16 @@ def clamp(value: float, low: float, high: float) -> float:
     return low if value < low else high if value > high else value
 
 
-def values_at(t: float) -> dict[int, float]:
+def values_at(t: float, speed: float = 3.0) -> dict[int, float]:
     """Demo values that move all four needles and occasionally warn."""
-    rpm = 4200.0 + 3000.0 * math.sin(t * 2.0 * math.pi / 8.0)
-    speed = 90.0 + 65.0 * math.sin(t * 2.0 * math.pi / 11.0 + 0.7)
-    coolant = 99.0 + 17.0 * math.sin(t * 2.0 * math.pi / 14.0 + 1.3)
-    voltage = 13.1 + 1.2 * math.sin(t * 2.0 * math.pi / 9.0 + 0.3)
+    phase = t * 2.0 * math.pi * speed
+    rpm = 4200.0 + 3000.0 * math.sin(phase / 8.0)
+    speed_kmh = 90.0 + 65.0 * math.sin(phase / 11.0 + 0.7)
+    coolant = 99.0 + 17.0 * math.sin(phase / 14.0 + 1.3)
+    voltage = 13.1 + 1.2 * math.sin(phase / 9.0 + 0.3)
     return {
         PID_RPM: clamp(rpm, 0.0, 8000.0),
-        PID_SPEED: clamp(speed, 0.0, 180.0),
+        PID_SPEED: clamp(speed_kmh, 0.0, 180.0),
         PID_COOLANT: clamp(coolant, 40.0, 130.0),
         PID_VOLTAGE: clamp(voltage, 10.0, 16.0),
     }
@@ -76,6 +77,8 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("interface", nargs="?", default="can0", help="SocketCAN interface (default: can0)")
     ap.add_argument("--seconds", type=float, default=0.0, help="Stop after N seconds; 0 = forever")
+    ap.add_argument("--speed", type=float, default=3.0,
+                    help="Value-animation speed multiplier (default: 3.0; 1.0 = original)")
     args = ap.parse_args()
 
     start = time.monotonic()
@@ -130,7 +133,7 @@ def main() -> int:
             if now - last_request.get(pid, -1.0) < 0.01:
                 continue
             last_request[pid] = now
-            payload = reply_payload(pid, values_at(now - start)[pid])
+            payload = reply_payload(pid, values_at(now - start, args.speed)[pid])
             send_standard(sock, OBD_REPLY_ID, payload)
             replied += 1
             if replied <= 4:

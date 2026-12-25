@@ -132,6 +132,8 @@ python3 tools/can_obd_sim.py can0
 The script listens for the board's `0x7DF` requests and replies as ECU
 `0x7E8` with changing RPM, speed, coolant and control-module voltage. It uses
 only the Python standard library, so `can-utils` is not needed for this test.
+The default value-animation speed is 3x; pass `--speed 1` for the original
+pace or a larger value for a faster needle sweep.
 Connect CAN_H/CAN_L and GND between the Kvaser and the IBMU board, and provide
 120 Ω termination at the Kvaser end of a two-node bench bus.
 
