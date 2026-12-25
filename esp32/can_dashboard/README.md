@@ -115,6 +115,33 @@ The display shows `--` and a muted status while a PID has not answered yet.
 Warning thresholds are RPM > 6500, coolant > 110 °C and battery < 12 V; critical
 thresholds are RPM > 7600, coolant > 118 °C and battery < 11 V.
 
+## Bench test with Kvaser / SocketCAN
+
+The IBMU board is an OBD-II client, so a bare `cansend` is not enough: the
+gauges only move when the board receives positive replies to the requests it
+sends on `0x7DF`. For a bench test with a second CAN interface (for example a
+Kvaser Leaf Light v2 on `can0`), use the included responder:
+
+```sh
+sudo ip link set can0 down
+sudo ip link set can0 type can bitrate 500000
+sudo ip link set can0 up
+python3 tools/can_obd_sim.py can0
+```
+
+The script listens for the board's `0x7DF` requests and replies as ECU
+`0x7E8` with changing RPM, speed, coolant and control-module voltage. It uses
+only the Python standard library, so `can-utils` is not needed for this test.
+Connect CAN_H/CAN_L and GND between the Kvaser and the IBMU board, and provide
+120 Ω termination at the Kvaser end of a two-node bench bus.
+
+Manual example replies for reference (the board must be in its request window):
+
+- `7E8#04410C2EE0000000` — 3000 RPM
+- `7E8#03410D6400000000` — 100 km/h
+- `7E8#0341058200000000` — 90 °C
+- `7E8#04414235E8000000` — 13.8 V
+
 ## Notes
 
 - One display connection only; the existing `tdof_usb.c` is the direct,
