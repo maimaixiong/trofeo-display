@@ -18,6 +18,12 @@ The Pro variant adds:
 - gradient active arcs, redline arcs and glowing tapered needles
 - Rajdhani numerals and units, Noto Sans CJK SC Chinese titles
 - a static base cache, so animated updates only redraw the moving parts
+- a startup self-test sweep (all needles to maximum, then back)
+- pulsing warning borders and colour on RPM/coolant/battery warnings
+
+Warning state with the pulse at full strength:
+
+![Pro warning state](assets/car_dashboard_pro_warning_960.png)
 
 > The screen's **built-in 4-card dashboard does not support pointer gauges or
 > Chinese**. This mock is a custom UI that the host renders and sends as a JPEG
@@ -85,8 +91,13 @@ python tools/car_dashboard/car_dashboard_pro.py --send
 Run the Pro random animation:
 
 ```bash
-python tools/car_dashboard/car_dashboard_pro_animate.py --seconds 20 --fps 20
+python tools/car_dashboard/car_dashboard_pro_animate.py --seconds 30 --fps 20
 ```
+
+Useful options:
+
+- `--startup 3` — 3 second needle sweep at startup; `0` disables it
+- `--pulse-hz 1.5` — warning lamp/pulse frequency
 
 Generated files go to `tools/car_dashboard/out/`.
 

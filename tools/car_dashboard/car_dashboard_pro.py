@@ -327,7 +327,7 @@ class ProDashboard:
                 return "警告", WARN
         return "正常", GOOD
 
-    def _draw_dynamic_gauge(self, img, x, card, value, status_text, status_color):
+    def _draw_dynamic_gauge(self, img, x, card, value, status_text, status_color, pulse=0.0):
         d = ImageDraw.Draw(img)
         acc = card["accent"]
         acc2 = card["accent2"]
@@ -410,9 +410,27 @@ class ProDashboard:
         d.ellipse((self.s(tx - 76), self.s(MARGIN_Y + 34), self.s(tx - 68), self.s(MARGIN_Y + 42)),
                   fill=rgba(status_color, 255))
         d.text((self.s(tx - 56), self.s(MARGIN_Y + 38)), status_text,
-               font=self.f_cjk(15), fill=rgba(TEXT, 230), anchor="lm")
+               font=self.f_cjk(15),
+               fill=rgba(status_color if status_text == "警告" else TEXT, 255),
+               anchor="lm")
 
-    def render(self, values=None, statuses=None):
+        # Warning pulse: a bright card rim and a brighter status label.
+        if status_text == "警告":
+            k = 0.35 + 0.65 * pulse
+            glow = dim(status_color, 0.28 + 0.42 * k)
+            d.rounded_rectangle(
+                (self.s(x - 3), self.s(MARGIN_Y - 3),
+                 self.s(x + CARD_W + 3), self.s(MARGIN_Y + CARD_H + 3)),
+                radius=self.s(23), outline=glow, width=self.s(8),
+            )
+            edge = lerp(status_color, (255, 255, 255), 0.15 + 0.25 * k)
+            d.rounded_rectangle(
+                (self.s(x - 1), self.s(MARGIN_Y - 1),
+                 self.s(x + CARD_W + 1), self.s(MARGIN_Y + CARD_H + 1)),
+                radius=self.s(21), outline=edge, width=self.s(2),
+            )
+
+    def render(self, values=None, statuses=None, pulse=0.0):
         values = values or {c["key"]: c["value"] for c in CARDS}
         img = self.base.copy()
         for i, card in enumerate(CARDS):
@@ -422,7 +440,7 @@ class ProDashboard:
                 status_text, status_color = statuses[card["key"]]
             else:
                 status_text, status_color = self.classify(card, value)
-            self._draw_dynamic_gauge(img, x, card, value, status_text, status_color)
+            self._draw_dynamic_gauge(img, x, card, value, status_text, status_color, pulse)
         if self.scale != 1.0:
             img = img.resize((W, H), Image.Resampling.LANCZOS)
         return img.convert("RGB")
