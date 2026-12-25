@@ -67,6 +67,7 @@ def main() -> int:
     ap.add_argument("--rhythm", choices=("pulse", "blink", "double"), default="pulse",
                     help="Warning flash rhythm")
     ap.add_argument("--theme", choices=pro.THEME_NAMES, default="cyber")
+    ap.add_argument("--layout", choices=pro.LAYOUT_NAMES, default="asym")
     ap.add_argument("--theme-cycle", type=float, default=0.0,
                     help="Seconds between automatic theme switches; 0=off")
     ap.add_argument("--loop", action="store_true", help="Repeat the animation cycles")
@@ -88,7 +89,7 @@ def main() -> int:
     if args.theme_cycle <= 0:
         theme_order = [args.theme]
     dashboards = {
-        name: pro.ProDashboard(scale=1.0, theme=name)
+        name: pro.ProDashboard(scale=1.0, theme=name, layout=args.layout)
         for name in theme_order
     }
 

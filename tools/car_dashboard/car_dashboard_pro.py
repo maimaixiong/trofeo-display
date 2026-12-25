@@ -6,6 +6,8 @@ Design goals:
 - tapered illuminated needles and large Rajdhani digits
 - Chinese titles (Noto Sans CJK SC), status lamps
 - a cached static base so the animated version can update quickly
+- switchable four-equal-card and 2-large/2-small asymmetric layouts
+- four color themes and a startup sweep / background wash
 
 This is still a host-rendered mock; the display firmware's built-in dashboard
 does not draw needles or Chinese text.
@@ -98,6 +100,24 @@ THEMES = {
 }
 THEME_NAMES = tuple(THEMES)
 
+LAYOUTS = {
+    "quad": [
+        # key, x, width, gauge scale, gauge center y offset, title/unit/value
+        # font sizes, value pill width/height, status font size
+        ("rpm",     16, 460, 1.00, 226, 34, 19, 44, 196, 44, 15),
+        ("speed",  492, 460, 1.00, 226, 34, 19, 44, 196, 44, 15),
+        ("coolant", 968, 460, 1.00, 226, 34, 19, 44, 196, 44, 15),
+        ("battery", 1444, 460, 1.00, 226, 34, 19, 44, 196, 44, 15),
+    ],
+    "asym": [
+        ("coolant", 16, 340, 0.75, 220, 28, 15, 34, 190, 40, 14),
+        ("rpm",     372, 580, 1.04, 226, 36, 19, 50, 210, 42, 16),
+        ("speed",   968, 580, 1.04, 226, 36, 19, 50, 210, 42, 16),
+        ("battery", 1564, 340, 0.75, 220, 28, 15, 34, 190, 40, 14),
+    ],
+}
+LAYOUT_NAMES = tuple(LAYOUTS)
+
 CARDS = [
     {
         "key": "rpm", "title": "转速", "unit": "RPM",
@@ -143,16 +163,34 @@ def dim(c, k):
 
 
 class ProDashboard:
-    def __init__(self, scale: float = 1.0, theme: str = "cyber") -> None:
+    def __init__(self, scale: float = 1.0, theme: str = "cyber", layout: str = "asym") -> None:
         self.scale = scale
         if theme not in THEMES:
             raise ValueError(f"Unknown theme {theme!r}; choose from {THEME_NAMES}")
+        if layout not in LAYOUTS:
+            raise ValueError(f"Unknown layout {layout!r}; choose from {LAYOUT_NAMES}")
         self.theme_name = theme
         self.theme = THEMES[theme]
+        self.layout = layout
+        base_cards = {c["key"]: c for c in CARDS}
+        base_index = {c["key"]: i for i, c in enumerate(CARDS)}
         self.cards = []
-        for i, base in enumerate(CARDS):
-            card = base.copy()
-            card["accent"], card["accent2"] = self.theme["accents"][i]
+        for (key, x, w, gk, gy, tfs, ufs, vfs, pw, ph, sfs) in LAYOUTS[layout]:
+            card = base_cards[key].copy()
+            card["accent"], card["accent2"] = self.theme["accents"][base_index[key]]
+            y, h = MARGIN_Y, CARD_H
+            r = 137.0 * gk
+            gauge_cy = y + gy
+            pillar_y0 = max(y + 376, gauge_cy + r + 10)
+            card.update({
+                "x": x, "y": y, "w": w, "h": h,
+                "gauge_k": gk, "gauge_r": r,
+                "gauge_cx": x + w / 2.0, "gauge_cy": gauge_cy,
+                "title_fs": tfs, "unit_fs": ufs, "value_fs": vfs,
+                "pill_w": pw, "pill_h": ph, "pill_y0": pillar_y0,
+                "pill_cy": pillar_y0 + ph / 2.0,
+                "status_fs": sfs, "label_fs": max(10, int(round(16 * gk))),
+            })
             self.cards.append(card)
         self.fonts = {}
         self.base = self._build_base()
@@ -215,7 +253,7 @@ class ProDashboard:
         carbon = Image.new("RGBA", (w, h), (0, 0, 0, 0))
         cd = ImageDraw.Draw(carbon)
         for x in range(-h, w + h, self.s(14)):
-            cd.line([(x, 0), (x + h, h)], fill=(145, 168, 204, 8), width=self.s(1))
+            cd.line([(x, 0), (x + h, h)], fill=rgba(self.theme["text"], 8), width=self.s(1))
             cd.line([(x + self.s(5), 0), (x + h + self.s(5), h)], fill=(0, 0, 0, 18), width=self.s(1))
         img = Image.alpha_composite(img, carbon)
 
@@ -223,10 +261,11 @@ class ProDashboard:
         glow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
         gd = ImageDraw.Draw(glow)
         for i, card in enumerate(self.cards):
-            x = MARGIN_X + i * (CARD_W + 16)
-            cx, cy = x + CARD_W / 2, MARGIN_Y + 226
+            cx, cy = card["gauge_cx"], card["gauge_cy"]
             c = card["accent"]
-            gd.ellipse((self.s(cx - 250), self.s(cy - 250), self.s(cx + 250), self.s(cy + 250)),
+            radius = min(260.0, max(150.0, card["w"] * 0.55))
+            gd.ellipse((self.s(cx - radius), self.s(cy - radius),
+                        self.s(cx + radius), self.s(cy + radius)),
                        fill=rgba(c, 20))
         glow = glow.filter(ImageFilter.GaussianBlur(self.s(65)))
         img = Image.alpha_composite(img, glow)
@@ -243,22 +282,26 @@ class ProDashboard:
             d.line([(0, y), (w, y)], fill=lerp(top, bottom, t))
         return img
 
-    def _draw_title(self, d, x, y, card):
+    def _draw_title(self, d, card):
+        x, y = card["x"], card["y"]
         acc = card["accent"]
         d.rounded_rectangle(
             (self.s(x + 14), self.s(y + 24), self.s(x + 17), self.s(y + 58)),
             radius=self.s(2), fill=rgba(acc, 255)
         )
         self._text_shadow(d, (self.s(x + 26), self.s(y + 16)), card["title"],
-                          self.f_cjk(34, True), rgba(self.theme["text"], 255))
+                          self.f_cjk(card["title_fs"], True), rgba(self.theme["text"], 255))
         d.text((self.s(x + 28), self.s(y + 60)), card["unit"],
-               font=self.f_num(19, "SemiBold"), fill=rgba(acc, 255), anchor="lt")
+               font=self.f_num(card["unit_fs"], "SemiBold"), fill=rgba(acc, 255), anchor="lt")
 
-    def _draw_gauge_base(self, d, cx, cy, card):
+    def _draw_gauge_base(self, d, card):
         acc = card["accent"]
-        r_outer = 137
-        r_face = 126
-        r_track = 112
+        k = card["gauge_k"]
+        cx, cy = card["gauge_cx"], card["gauge_cy"]
+        r_outer = card["gauge_r"]
+        r_face = r_outer * 126.0 / 137.0
+        r_track = r_outer * 112.0 / 137.0
+        r_label = r_outer * 79.0 / 137.0
 
         # drop shadow and ambient ring glow
         d.ellipse((self.s(cx - r_outer - 4), self.s(cy - r_outer + 2),
@@ -286,10 +329,12 @@ class ProDashboard:
                        self.s(cx + rr), self.s(cy + rr)), fill=rgba(color, 255))
 
         # subtle brushed radial texture
+        r_tex_inner = r_outer * 38.0 / 137.0
+        r_tex_outer = r_face - 8.0 * k
         for deg in range(0, 360, 6):
             rad = math.radians(deg)
-            x0, y0 = cx + 38 * math.cos(rad), cy + 38 * math.sin(rad)
-            x1, y1 = cx + (r_face - 8) * math.cos(rad), cy + (r_face - 8) * math.sin(rad)
+            x0, y0 = cx + r_tex_inner * math.cos(rad), cy + r_tex_inner * math.sin(rad)
+            x1, y1 = cx + r_tex_outer * math.cos(rad), cy + r_tex_outer * math.sin(rad)
             d.line([(self.s(x0), self.s(y0)), (self.s(x1), self.s(y1))],
                    fill=(52, 66, 88, 18), width=self.s(1))
 
@@ -297,13 +342,16 @@ class ProDashboard:
         d.ellipse((self.s(cx - r_face + 2), self.s(cy - r_face + 2),
                    self.s(cx + r_face - 2), self.s(cy + r_face - 2)),
                   outline=(85, 102, 130, 55), width=self.s(1))
-        d.ellipse((self.s(cx - 74), self.s(cy - 74), self.s(cx + 74), self.s(cy + 74)),
+        r_inner_ring = 74.0 * k
+        d.ellipse((self.s(cx - r_inner_ring), self.s(cy - r_inner_ring),
+                   self.s(cx + r_inner_ring), self.s(cy + r_inner_ring)),
                   outline=(48, 62, 85, 80), width=self.s(1))
 
         # Outer scale track.
-        self.draw_arc(d, cx, cy, r_track, START_DEG, START_DEG + SWEEP_DEG, self.theme["track"], 9)
+        self.draw_arc(d, cx, cy, r_track, START_DEG, START_DEG + SWEEP_DEG,
+                      self.theme["track"], max(4, round(9 * k)))
         self.draw_arc(d, cx, cy, r_track + 6, START_DEG, START_DEG + SWEEP_DEG,
-                      (18, 27, 42), 1)
+                      (18, 27, 42), max(1, round(1 * k)))
 
         # Ticks + labels.
         lo, hi = card["min"], card["max"]
@@ -315,32 +363,38 @@ class ProDashboard:
             deg = self.angle_for(v, lo, hi)
             rad = math.radians(deg)
             is_major = any(abs(v - m) < 1e-6 for m in majors)
-            inner, outer = (100, 111) if is_major else (105, 111)
+            inner, outer = ((100 * k, 111 * k) if is_major else (105 * k, 111 * k))
             d.line([(self.s(cx + inner * math.cos(rad)), self.s(cy + inner * math.sin(rad))),
                     (self.s(cx + outer * math.cos(rad)), self.s(cy + outer * math.sin(rad)))],
                    fill=rgba(self.theme["text"], 255) if is_major
                    else rgba(self.theme["muted"], 200),
-                   width=self.s(2 if is_major else 1))
+                   width=self.s(max(1, round(2 * k)) if is_major else max(1, round(1 * k))))
         for v in majors:
             deg = self.angle_for(v, lo, hi)
             rad = math.radians(deg)
             label = f"{v:g}"
-            d.text((self.s(cx + 79 * math.cos(rad)), self.s(cy + 79 * math.sin(rad))),
-                   label, font=self.f_num(16, "SemiBold"),
+            d.text((self.s(cx + r_label * math.cos(rad)), self.s(cy + r_label * math.sin(rad))),
+                   label, font=self.f_num(card["label_fs"], "SemiBold"),
                    fill=rgba(self.theme["text"], 255), anchor="mm")
 
         # Specular edge highlight on the chrome bezel.
-        self.draw_arc(d, cx, cy, r_outer - 4, 188, 250, (175, 190, 218, 170), 2)
-        self.draw_arc(d, cx, cy, r_outer - 4, 18, 78, (10, 15, 23, 210), 2)
+        self.draw_arc(d, cx, cy, r_outer - 4, 188, 250, (175, 190, 218, 170),
+                      max(1, round(2 * k)))
+        self.draw_arc(d, cx, cy, r_outer - 4, 18, 78, (10, 15, 23, 210),
+                      max(1, round(2 * k)))
 
-    def _draw_value_pill_base(self, d, cx, card):
+    def _draw_value_pill_base(self, d, card):
         acc = card["accent"]
-        px0, py0, px1, py1 = cx - 98, MARGIN_Y + 376, cx + 98, MARGIN_Y + 420
+        cx = card["gauge_cx"]
+        px0, px1 = cx - card["pill_w"] / 2.0, cx + card["pill_w"] / 2.0
+        py0, py1 = card["pill_y0"], card["pill_y0"] + card["pill_h"]
         d.rounded_rectangle((self.s(px0), self.s(py0), self.s(px1), self.s(py1)),
-                            radius=self.s(14), fill=rgba(self.theme["face_center"], 235),
+                            radius=self.s(min(14, card["pill_h"] / 3)),
+                            fill=rgba(self.theme["face_center"], 235),
                             outline=rgba(acc, 210), width=self.s(2))
         d.rounded_rectangle((self.s(px0 + 5), self.s(py0 + 5), self.s(px1 - 5), self.s(py1 - 5)),
-                            radius=self.s(10), outline=rgba(self.theme["card_inner"], 220),
+                            radius=self.s(min(10, card["pill_h"] / 4)),
+                            outline=rgba(self.theme["card_inner"], 220),
                             width=self.s(1))
 
     def _build_base(self):
@@ -353,11 +407,10 @@ class ProDashboard:
         rim = Image.new("RGBA", img.size, (0, 0, 0, 0))
         rd = ImageDraw.Draw(rim)
         for i, card in enumerate(self.cards):
-            x = MARGIN_X + i * (CARD_W + 16)
-            y = MARGIN_Y
-            sd.rounded_rectangle((self.s(x), self.s(y + 6), self.s(x + CARD_W), self.s(y + CARD_H + 8)),
+            x, y, cw, ch = card["x"], card["y"], card["w"], card["h"]
+            sd.rounded_rectangle((self.s(x), self.s(y + 6), self.s(x + cw), self.s(y + ch + 8)),
                                  radius=self.s(22), fill=(0, 0, 0, 170))
-            rd.rounded_rectangle((self.s(x - 2), self.s(y - 2), self.s(x + CARD_W + 2), self.s(y + CARD_H + 2)),
+            rd.rounded_rectangle((self.s(x - 2), self.s(y - 2), self.s(x + cw + 2), self.s(y + ch + 2)),
                                  radius=self.s(24), outline=rgba(card["accent"], 100), width=self.s(3))
         shadow = shadow.filter(ImageFilter.GaussianBlur(self.s(12)))
         rim = rim.filter(ImageFilter.GaussianBlur(self.s(7)))
@@ -365,22 +418,20 @@ class ProDashboard:
         d = ImageDraw.Draw(img)
 
         for i, card in enumerate(self.cards):
-            x = MARGIN_X + i * (CARD_W + 16)
-            y = MARGIN_Y
-            d.rounded_rectangle((self.s(x), self.s(y), self.s(x + CARD_W), self.s(y + CARD_H)),
+            x, y, cw, ch = card["x"], card["y"], card["w"], card["h"]
+            d.rounded_rectangle((self.s(x), self.s(y), self.s(x + cw), self.s(y + ch)),
                                 radius=self.s(20), fill=rgba(self.theme["card"], 246),
                                 outline=rgba(self.theme["card_edge"], 255),
                                 width=self.s(2))
             # inner top highlight
-            d.rounded_rectangle((self.s(x + 4), self.s(y + 4), self.s(x + CARD_W - 4), self.s(y + CARD_H - 4)),
+            d.rounded_rectangle((self.s(x + 4), self.s(y + 4), self.s(x + cw - 4), self.s(y + ch - 4)),
                                 radius=self.s(16), outline=rgba(self.theme["card_inner"], 255),
                                 width=self.s(1))
-            d.line([(self.s(x + 24), self.s(y + 15)), (self.s(x + CARD_W - 24), self.s(y + 15))],
+            d.line([(self.s(x + 24), self.s(y + 15)), (self.s(x + cw - 24), self.s(y + 15))],
                    fill=rgba(card["accent"], 80), width=self.s(1))
-            self._draw_title(d, x, y, card)
-            cx, cy = x + CARD_W / 2, y + 226
-            self._draw_gauge_base(d, cx, cy, card)
-            self._draw_value_pill_base(d, cx, card)
+            self._draw_title(d, card)
+            self._draw_gauge_base(d, card)
+            self._draw_value_pill_base(d, card)
 
         # A faint neon strip at the very bottom of the canvas.
         d.line([(0, self.s(H - 3)), (self.s(W), self.s(H - 3))],
@@ -411,12 +462,18 @@ class ProDashboard:
         acc2 = card["accent2"]
         lo, hi = card["min"], card["max"]
         frac = max(0.0, min(1.0, (value - lo) / (hi - lo)))
-        cx, cy = x + CARD_W / 2, MARGIN_Y + 226
+        k = card["gauge_k"]
+        cx, cy = card["gauge_cx"], card["gauge_cy"]
+        r_outer = card["gauge_r"]
+        r_track = r_outer * 112.0 / 137.0
+        arc_w = max(5, round(9 * k))
+        arc_glow_w = max(8, round(15 * k))
+        end_cap = max(4, round(7 * k))
 
         # Active arc glow + gradient segments.
         if frac > 0:
             active_end = START_DEG + SWEEP_DEG * frac
-            self.draw_arc(d, cx, cy, 112, START_DEG, active_end, dim(acc, 0.35), 15)
+            self.draw_arc(d, cx, cy, r_track, START_DEG, active_end, dim(acc, 0.35), arc_glow_w)
             segs = max(2, int(active_end - START_DEG))
             for i in range(segs):
                 a0 = START_DEG + (active_end - START_DEG) * i / segs
@@ -426,13 +483,14 @@ class ProDashboard:
                 if card["red"] and (lo + (hi - lo) * ((a0 - START_DEG) / SWEEP_DEG)) >= card["red"][0]:
                     color = lerp(RED, (255, 155, 115), t * 0.35)
                 rad0, rad1 = math.radians(a0), math.radians(a1)
-                d.line([(self.s(cx + 112 * math.cos(rad0)), self.s(cy + 112 * math.sin(rad0))),
-                        (self.s(cx + 112 * math.cos(rad1)), self.s(cy + 112 * math.sin(rad1)))],
-                       fill=color, width=self.s(9))
+                d.line([(self.s(cx + r_track * math.cos(rad0)), self.s(cy + r_track * math.sin(rad0))),
+                        (self.s(cx + r_track * math.cos(rad1)), self.s(cy + r_track * math.sin(rad1)))],
+                       fill=color, width=self.s(arc_w))
             # end cap
             rad = math.radians(active_end)
-            ex, ey = cx + 112 * math.cos(rad), cy + 112 * math.sin(rad)
-            d.ellipse((self.s(ex - 7), self.s(ey - 7), self.s(ex + 7), self.s(ey + 7)),
+            ex, ey = cx + r_track * math.cos(rad), cy + r_track * math.sin(rad)
+            d.ellipse((self.s(ex - end_cap), self.s(ey - end_cap),
+                       self.s(ex + end_cap), self.s(ey + end_cap)),
                       fill=rgba(lerp(acc, (255, 255, 255), 0.35), 255))
 
         # Redline arc above the active arc.
@@ -440,71 +498,81 @@ class ProDashboard:
             r0, r1 = card["red"]
             a0 = START_DEG + SWEEP_DEG * (r0 - lo) / (hi - lo)
             a1 = START_DEG + SWEEP_DEG * (r1 - lo) / (hi - lo)
-            self.draw_arc(d, cx, cy, 112, a0, a1, dim(RED, 0.3), 15)
-            self.draw_arc(d, cx, cy, 112, a0, a1, RED, 9)
+            self.draw_arc(d, cx, cy, r_track, a0, a1, dim(RED, 0.3), arc_glow_w)
+            self.draw_arc(d, cx, cy, r_track, a0, a1, RED, arc_w)
 
         # Needle.
         deg = START_DEG + SWEEP_DEG * frac
         rad = math.radians(deg)
         dx, dy = math.cos(rad), math.sin(rad)
         px, py = -dy, dx
-        tip = (cx + 99 * dx, cy + 99 * dy)
-        tail = (cx - 18 * dx, cy - 18 * dy)
-        left = (cx + 6 * px, cy + 6 * py)
-        right = (cx - 6 * px, cy - 6 * py)
+        tip = (cx + 99 * k * dx, cy + 99 * k * dy)
+        tail = (cx - 18 * k * dx, cy - 18 * k * dy)
+        left = (cx + 6 * k * px, cy + 6 * k * py)
+        right = (cx - 6 * k * px, cy - 6 * k * py)
         needle_color = RED if (card["red"] and value >= card["red"][0]) else acc
         # glow
-        d.line([(self.s(cx - 12 * dx), self.s(cy - 12 * dy)), (self.s(tip[0]), self.s(tip[1]))],
-               fill=dim(needle_color, 0.35), width=self.s(17))
+        d.line([(self.s(cx - 12 * k * dx), self.s(cy - 12 * k * dy)),
+                (self.s(tip[0]), self.s(tip[1]))],
+               fill=dim(needle_color, 0.35), width=self.s(max(8, round(17 * k))))
         # tapered body
         d.polygon([(self.s(tip[0]), self.s(tip[1])), (self.s(left[0]), self.s(left[1])),
                    (self.s(tail[0]), self.s(tail[1])), (self.s(right[0]), self.s(right[1]))],
                   fill=(238, 243, 252))
         # dark edge and accent spine
         d.line([(self.s(tip[0]), self.s(tip[1])), (self.s(tail[0]), self.s(tail[1]))],
-               fill=(28, 38, 54), width=self.s(3))
-        d.line([(self.s(cx + 4 * dx), self.s(cy + 4 * dy)), (self.s(tip[0]), self.s(tip[1]))],
-               fill=needle_color, width=self.s(2))
+               fill=(28, 38, 54), width=self.s(max(2, round(3 * k))))
+        d.line([(self.s(cx + 4 * k * dx), self.s(cy + 4 * k * dy)),
+                (self.s(tip[0]), self.s(tip[1]))],
+               fill=needle_color, width=self.s(max(1, round(2 * k))))
         # hub
-        d.ellipse((self.s(cx - 16), self.s(cy - 16), self.s(cx + 16), self.s(cy + 16)),
-                  fill=(10, 16, 26), outline=(100, 116, 144), width=self.s(2))
-        d.ellipse((self.s(cx - 9), self.s(cy - 9), self.s(cx + 9), self.s(cy + 9)),
-                  fill=needle_color)
-        d.ellipse((self.s(cx - 4), self.s(cy - 4), self.s(cx + 4), self.s(cy + 4)),
-                  fill=(250, 252, 255))
+        hub = max(6, round(16 * k))
+        hub_mid = max(4, round(9 * k))
+        hub_core = max(2, round(4 * k))
+        d.ellipse((self.s(cx - hub), self.s(cy - hub), self.s(cx + hub), self.s(cy + hub)),
+                  fill=(10, 16, 26), outline=(100, 116, 144), width=self.s(max(1, round(2 * k))))
+        d.ellipse((self.s(cx - hub_mid), self.s(cy - hub_mid),
+                   self.s(cx + hub_mid), self.s(cy + hub_mid)), fill=needle_color)
+        d.ellipse((self.s(cx - hub_core), self.s(cy - hub_core),
+                   self.s(cx + hub_core), self.s(cy + hub_core)), fill=(250, 252, 255))
 
         # Digital readout.
         txt = f"{value:.1f}" if isinstance(value, float) else str(value)
-        f = self.f_num(44, "Bold")
-        d.text((self.s(cx + 1), self.s(MARGIN_Y + 401)), txt, font=f,
+        f = self.f_num(card["value_fs"], "Bold")
+        d.text((self.s(cx + 1), self.s(card["pill_cy"] + 3)), txt, font=f,
                fill=(0, 0, 0, 220), anchor="mm")
-        d.text((self.s(cx), self.s(MARGIN_Y + 398)), txt, font=f,
+        d.text((self.s(cx), self.s(card["pill_cy"])), txt, font=f,
                fill=rgba(RED if status_text == "警告" else (248, 251, 255), 255), anchor="mm")
 
         # Status lamp + text.
-        tx = x + CARD_W - 26
-        d.ellipse((self.s(tx - 80), self.s(MARGIN_Y + 30), self.s(tx - 64), self.s(MARGIN_Y + 46)),
+        sfs = card["status_fs"]
+        dot_r = max(4, round(8 * sfs / 15))
+        dot_cx = x + card["w"] - 98.0
+        dot_cy = card["y"] + 38.0
+        d.ellipse((self.s(dot_cx - dot_r), self.s(dot_cy - dot_r),
+                   self.s(dot_cx + dot_r), self.s(dot_cy + dot_r)),
                   fill=dim(status_color, 0.35))
-        d.ellipse((self.s(tx - 76), self.s(MARGIN_Y + 34), self.s(tx - 68), self.s(MARGIN_Y + 42)),
+        d.ellipse((self.s(dot_cx - dot_r / 2), self.s(dot_cy - dot_r / 2),
+                   self.s(dot_cx + dot_r / 2), self.s(dot_cy + dot_r / 2)),
                   fill=rgba(status_color, 255))
-        d.text((self.s(tx - 56), self.s(MARGIN_Y + 38)), status_text,
-               font=self.f_cjk(15),
+        d.text((self.s(x + card["w"] - 82), self.s(card["y"] + 38)), status_text,
+               font=self.f_cjk(sfs),
                fill=rgba(status_color if status_text == "警告" else self.theme["text"], 255),
                anchor="lm")
 
         # Warning pulse: a bright card rim and a brighter status label.
         if status_text == "警告":
-            k = 0.35 + 0.65 * pulse
-            glow = dim(status_color, 0.28 + 0.42 * k)
+            strength = 0.35 + 0.65 * pulse
+            glow = dim(status_color, 0.28 + 0.42 * strength)
             d.rounded_rectangle(
-                (self.s(x - 3), self.s(MARGIN_Y - 3),
-                 self.s(x + CARD_W + 3), self.s(MARGIN_Y + CARD_H + 3)),
+                (self.s(x - 3), self.s(card["y"] - 3),
+                 self.s(x + card["w"] + 3), self.s(card["y"] + card["h"] + 3)),
                 radius=self.s(23), outline=glow, width=self.s(8),
             )
-            edge = lerp(status_color, (255, 255, 255), 0.15 + 0.25 * k)
+            edge = lerp(status_color, (255, 255, 255), 0.15 + 0.25 * strength)
             d.rounded_rectangle(
-                (self.s(x - 1), self.s(MARGIN_Y - 1),
-                 self.s(x + CARD_W + 1), self.s(MARGIN_Y + CARD_H + 1)),
+                (self.s(x - 1), self.s(card["y"] - 1),
+                 self.s(x + card["w"] + 1), self.s(card["y"] + card["h"] + 1)),
                 radius=self.s(21), outline=edge, width=self.s(2),
             )
 
@@ -512,7 +580,7 @@ class ProDashboard:
         values = values or {c["key"]: c["value"] for c in self.cards}
         img = self.base.copy()
         for i, card in enumerate(self.cards):
-            x = MARGIN_X + i * (CARD_W + 16)
+            x = card["x"]
             value = values.get(card["key"], card["value"])
             if statuses and card["key"] in statuses:
                 status_text, status_color = statuses[card["key"]]
@@ -539,8 +607,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--send", action="store_true")
     ap.add_argument("--theme", choices=THEME_NAMES, default="cyber")
+    ap.add_argument("--layout", choices=LAYOUT_NAMES, default="asym")
     args = ap.parse_args()
-    pro = ProDashboard(scale=2.0, theme=args.theme)
+    pro = ProDashboard(scale=2.0, theme=args.theme, layout=args.layout)
     img = pro.render()
     out = BASE_DIR / "out"
     out.mkdir(parents=True, exist_ok=True)

@@ -3,6 +3,9 @@
 Host-side Photoshop/JPEG mock of a 4-card automotive instrument panel for the
 Trofeo Vision 9.16″ display.
 
+The current Pro default is the **asymmetric 2-large + 2-small layout**. The
+original four equal cards are still available with `--layout quad`.
+
 | Preview |
 |---|
 | ![mock](assets/car_dashboard_mock.png) |
@@ -23,6 +26,8 @@ The Pro variant adds:
 - configurable warning rhythms: smooth pulse, blink, or double flash
 - four theme palettes: `cyber`, `amber`, `ice`, `violet`
 - optional automatic theme cycling and repeating animation cycles
+- switchable `asym` (2 large + 2 small, default) and `quad` (4 equal cards)
+  layouts
 
 Warning state with the pulse at full strength:
 
@@ -31,6 +36,10 @@ Warning state with the pulse at full strength:
 Themes (top-left cyber, top-right amber, bottom-left ice, bottom-right violet):
 
 ![Pro themes](assets/car_dashboard_pro_themes.png)
+
+The original equal-card layout is still available:
+
+![Pro quad layout](assets/car_dashboard_pro_quad_960.png)
 
 > The screen's **built-in 4-card dashboard does not support pointer gauges or
 > Chinese**. This mock is a custom UI that the host renders and sends as a JPEG
@@ -44,6 +53,10 @@ Four cards on a 1920×462 canvas:
 - 车速 / KM/H, 0–180
 - 水温 / °C, 40–130 with redline
 - 电压 / V, 10–16 with low-voltage red
+
+In the default `asym` layout, 水温 and 电压 are the two small side gauges while
+转速 and 车速 are the two large central gauges. The `quad` layout uses four
+equal cards.
 
 Each card has a circular pointer gauge, a Chinese title, a digital value and a
 status lamp. The status lamp changes to 警告 when RPM > 6500, coolant > 110 °C
@@ -117,6 +130,8 @@ Useful options:
 - `--rhythm pulse|blink|double` — smooth neon pulse, 50% blink, or double flash
 - `--theme cyber|amber|ice|violet` — select a palette
 - `--theme-cycle 3` — automatically rotate palettes every 3 seconds
+- `--layout asym|quad` — 2-large/2-small asymmetric layout (default) or four
+  equal cards
 - `--loop` — repeat cycles; `--cycles 3` limits to three cycles, `0` runs forever
 
 Generated files go to `tools/car_dashboard/out/`.
