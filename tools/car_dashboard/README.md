@@ -18,12 +18,19 @@ The Pro variant adds:
 - gradient active arcs, redline arcs and glowing tapered needles
 - Rajdhani numerals and units, Noto Sans CJK SC Chinese titles
 - a static base cache, so animated updates only redraw the moving parts
-- a startup self-test sweep (all needles to maximum, then back)
-- pulsing warning borders and colour on RPM/coolant/battery warnings
+- a startup self-test sweep (all needles to maximum, then back) with a
+  temporary background colour wash
+- configurable warning rhythms: smooth pulse, blink, or double flash
+- four theme palettes: `cyber`, `amber`, `ice`, `violet`
+- optional automatic theme cycling and repeating animation cycles
 
 Warning state with the pulse at full strength:
 
 ![Pro warning state](assets/car_dashboard_pro_warning_960.png)
+
+Themes (top-left cyber, top-right amber, bottom-left ice, bottom-right violet):
+
+![Pro themes](assets/car_dashboard_pro_themes.png)
 
 > The screen's **built-in 4-card dashboard does not support pointer gauges or
 > Chinese**. This mock is a custom UI that the host renders and sends as a JPEG
@@ -94,10 +101,23 @@ Run the Pro random animation:
 python tools/car_dashboard/car_dashboard_pro_animate.py --seconds 30 --fps 20
 ```
 
+Loop with theme cycling, double-flash warnings and a startup sweep:
+
+```bash
+python tools/car_dashboard/car_dashboard_pro_animate.py \
+  --loop --cycles 3 --seconds 10 --fps 20 \
+  --theme-cycle 3 --rhythm double --startup 3
+```
+
 Useful options:
 
 - `--startup 3` — 3 second needle sweep at startup; `0` disables it
-- `--pulse-hz 1.5` — warning lamp/pulse frequency
+- `--startup` also fades in a color wash over the whole background
+- `--pulse-hz 1.5` — warning pulse/blink frequency
+- `--rhythm pulse|blink|double` — smooth neon pulse, 50% blink, or double flash
+- `--theme cyber|amber|ice|violet` — select a palette
+- `--theme-cycle 3` — automatically rotate palettes every 3 seconds
+- `--loop` — repeat cycles; `--cycles 3` limits to three cycles, `0` runs forever
 
 Generated files go to `tools/car_dashboard/out/`.
 

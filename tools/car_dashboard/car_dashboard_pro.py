@@ -46,6 +46,58 @@ SWEEP_DEG = 240.0
 CARD_W, CARD_H = 460, 426
 MARGIN_X, MARGIN_Y = 16, 18
 
+THEMES = {
+    "cyber": {
+        "bg_top": (3, 6, 12), "bg_bottom": (7, 13, 24),
+        "card": (9, 15, 27), "card_edge": (52, 70, 97), "card_inner": (19, 31, 49),
+        "text": (235, 242, 252), "muted": (140, 156, 180), "track": (28, 40, 58),
+        "face_edge": (26, 35, 52), "face_center": (2, 6, 12),
+        "accents": [
+            ((255, 108, 64), (255, 205, 104)),
+            ((56, 188, 255), (130, 235, 255)),
+            ((255, 170, 58), (255, 225, 118)),
+            ((74, 222, 148), (150, 255, 190)),
+        ],
+    },
+    "amber": {
+        "bg_top": (8, 4, 2), "bg_bottom": (19, 10, 5),
+        "card": (22, 14, 9), "card_edge": (98, 60, 34), "card_inner": (36, 23, 14),
+        "text": (246, 236, 220), "muted": (176, 150, 119), "track": (70, 45, 28),
+        "face_edge": (48, 30, 18), "face_center": (8, 4, 2),
+        "accents": [
+            ((255, 95, 45), (255, 190, 100)),
+            ((255, 170, 60), (255, 225, 130)),
+            ((255, 205, 100), (255, 238, 170)),
+            ((190, 235, 90), (230, 255, 160)),
+        ],
+    },
+    "ice": {
+        "bg_top": (2, 7, 15), "bg_bottom": (5, 15, 28),
+        "card": (7, 17, 30), "card_edge": (62, 100, 138), "card_inner": (14, 28, 45),
+        "text": (232, 245, 255), "muted": (135, 165, 190), "track": (25, 50, 75),
+        "face_edge": (20, 35, 55), "face_center": (1, 4, 10),
+        "accents": [
+            ((90, 180, 255), (180, 235, 255)),
+            ((70, 235, 230), (160, 255, 250)),
+            ((140, 160, 255), (210, 220, 255)),
+            ((90, 245, 180), (180, 255, 220)),
+        ],
+    },
+    "violet": {
+        "bg_top": (7, 3, 16), "bg_bottom": (18, 7, 32),
+        "card": (18, 10, 32), "card_edge": (95, 60, 130), "card_inner": (32, 20, 52),
+        "text": (242, 232, 255), "muted": (170, 150, 195), "track": (65, 40, 90),
+        "face_edge": (42, 26, 65), "face_center": (5, 2, 10),
+        "accents": [
+            ((255, 86, 200), (255, 170, 235)),
+            ((160, 100, 255), (210, 170, 255)),
+            ((255, 140, 110), (255, 200, 160)),
+            ((80, 255, 200), (170, 255, 230)),
+        ],
+    },
+}
+THEME_NAMES = tuple(THEMES)
+
 CARDS = [
     {
         "key": "rpm", "title": "转速", "unit": "RPM",
@@ -91,10 +143,20 @@ def dim(c, k):
 
 
 class ProDashboard:
-    def __init__(self, scale: float = 1.0) -> None:
+    def __init__(self, scale: float = 1.0, theme: str = "cyber") -> None:
         self.scale = scale
+        if theme not in THEMES:
+            raise ValueError(f"Unknown theme {theme!r}; choose from {THEME_NAMES}")
+        self.theme_name = theme
+        self.theme = THEMES[theme]
+        self.cards = []
+        for i, base in enumerate(CARDS):
+            card = base.copy()
+            card["accent"], card["accent2"] = self.theme["accents"][i]
+            self.cards.append(card)
         self.fonts = {}
         self.base = self._build_base()
+        self.startup_tint = self._build_startup_tint()
 
     def s(self, v: float) -> int:
         return int(round(v * self.scale))
@@ -142,11 +204,12 @@ class ProDashboard:
 
     def _build_background(self):
         w, h = self.s(W), self.s(H)
-        img = Image.new("RGBA", (w, h), rgba(BG_TOP, 255))
+        img = Image.new("RGBA", (w, h), rgba(self.theme["bg_top"], 255))
         d = ImageDraw.Draw(img)
         for y in range(h):
             t = y / max(1, h - 1)
-            d.line([(0, y), (w, y)], fill=rgba(lerp(BG_TOP, BG_BOTTOM, t), 255))
+            d.line([(0, y), (w, y)],
+                   fill=rgba(lerp(self.theme["bg_top"], self.theme["bg_bottom"], t), 255))
 
         # Fine diagonal carbon twill.
         carbon = Image.new("RGBA", (w, h), (0, 0, 0, 0))
@@ -159,7 +222,7 @@ class ProDashboard:
         # Ambient color spill behind each gauge card.
         glow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
         gd = ImageDraw.Draw(glow)
-        for i, card in enumerate(CARDS):
+        for i, card in enumerate(self.cards):
             x = MARGIN_X + i * (CARD_W + 16)
             cx, cy = x + CARD_W / 2, MARGIN_Y + 226
             c = card["accent"]
@@ -169,6 +232,17 @@ class ProDashboard:
         img = Image.alpha_composite(img, glow)
         return img
 
+    def _build_startup_tint(self):
+        w, h = self.s(W), self.s(H)
+        img = Image.new("RGB", (w, h))
+        d = ImageDraw.Draw(img)
+        top = lerp(self.theme["bg_top"], self.cards[0]["accent"], 0.38)
+        bottom = lerp(self.theme["bg_bottom"], self.cards[1]["accent"], 0.32)
+        for y in range(h):
+            t = y / max(1, h - 1)
+            d.line([(0, y), (w, y)], fill=lerp(top, bottom, t))
+        return img
+
     def _draw_title(self, d, x, y, card):
         acc = card["accent"]
         d.rounded_rectangle(
@@ -176,7 +250,7 @@ class ProDashboard:
             radius=self.s(2), fill=rgba(acc, 255)
         )
         self._text_shadow(d, (self.s(x + 26), self.s(y + 16)), card["title"],
-                          self.f_cjk(34, True), rgba(TEXT, 255))
+                          self.f_cjk(34, True), rgba(self.theme["text"], 255))
         d.text((self.s(x + 28), self.s(y + 60)), card["unit"],
                font=self.f_num(19, "SemiBold"), fill=rgba(acc, 255), anchor="lt")
 
@@ -207,7 +281,7 @@ class ProDashboard:
         for i in range(26):
             t = i / 25
             rr = r_face * (1 - 0.94 * t)
-            color = lerp((26, 35, 52), (2, 6, 12), t)
+            color = lerp(self.theme["face_edge"], self.theme["face_center"], t)
             d.ellipse((self.s(cx - rr), self.s(cy - rr),
                        self.s(cx + rr), self.s(cy + rr)), fill=rgba(color, 255))
 
@@ -227,7 +301,7 @@ class ProDashboard:
                   outline=(48, 62, 85, 80), width=self.s(1))
 
         # Outer scale track.
-        self.draw_arc(d, cx, cy, r_track, START_DEG, START_DEG + SWEEP_DEG, TRACK, 9)
+        self.draw_arc(d, cx, cy, r_track, START_DEG, START_DEG + SWEEP_DEG, self.theme["track"], 9)
         self.draw_arc(d, cx, cy, r_track + 6, START_DEG, START_DEG + SWEEP_DEG,
                       (18, 27, 42), 1)
 
@@ -244,7 +318,8 @@ class ProDashboard:
             inner, outer = (100, 111) if is_major else (105, 111)
             d.line([(self.s(cx + inner * math.cos(rad)), self.s(cy + inner * math.sin(rad))),
                     (self.s(cx + outer * math.cos(rad)), self.s(cy + outer * math.sin(rad)))],
-                   fill=(210, 220, 236, 255) if is_major else (100, 118, 145, 200),
+                   fill=rgba(self.theme["text"], 255) if is_major
+                   else rgba(self.theme["muted"], 200),
                    width=self.s(2 if is_major else 1))
         for v in majors:
             deg = self.angle_for(v, lo, hi)
@@ -252,7 +327,7 @@ class ProDashboard:
             label = f"{v:g}"
             d.text((self.s(cx + 79 * math.cos(rad)), self.s(cy + 79 * math.sin(rad))),
                    label, font=self.f_num(16, "SemiBold"),
-                   fill=(214, 225, 241, 255), anchor="mm")
+                   fill=rgba(self.theme["text"], 255), anchor="mm")
 
         # Specular edge highlight on the chrome bezel.
         self.draw_arc(d, cx, cy, r_outer - 4, 188, 250, (175, 190, 218, 170), 2)
@@ -262,10 +337,11 @@ class ProDashboard:
         acc = card["accent"]
         px0, py0, px1, py1 = cx - 98, MARGIN_Y + 376, cx + 98, MARGIN_Y + 420
         d.rounded_rectangle((self.s(px0), self.s(py0), self.s(px1), self.s(py1)),
-                            radius=self.s(14), fill=(4, 9, 17, 235),
+                            radius=self.s(14), fill=rgba(self.theme["face_center"], 235),
                             outline=rgba(acc, 210), width=self.s(2))
         d.rounded_rectangle((self.s(px0 + 5), self.s(py0 + 5), self.s(px1 - 5), self.s(py1 - 5)),
-                            radius=self.s(10), outline=(30, 44, 64, 220), width=self.s(1))
+                            radius=self.s(10), outline=rgba(self.theme["card_inner"], 220),
+                            width=self.s(1))
 
     def _build_base(self):
         img = self._build_background()
@@ -276,7 +352,7 @@ class ProDashboard:
         sd = ImageDraw.Draw(shadow)
         rim = Image.new("RGBA", img.size, (0, 0, 0, 0))
         rd = ImageDraw.Draw(rim)
-        for i, card in enumerate(CARDS):
+        for i, card in enumerate(self.cards):
             x = MARGIN_X + i * (CARD_W + 16)
             y = MARGIN_Y
             sd.rounded_rectangle((self.s(x), self.s(y + 6), self.s(x + CARD_W), self.s(y + CARD_H + 8)),
@@ -288,15 +364,17 @@ class ProDashboard:
         img = Image.alpha_composite(Image.alpha_composite(img, shadow), rim)
         d = ImageDraw.Draw(img)
 
-        for i, card in enumerate(CARDS):
+        for i, card in enumerate(self.cards):
             x = MARGIN_X + i * (CARD_W + 16)
             y = MARGIN_Y
             d.rounded_rectangle((self.s(x), self.s(y), self.s(x + CARD_W), self.s(y + CARD_H)),
-                                radius=self.s(20), fill=rgba(CARD, 246), outline=rgba(CARD_EDGE, 255),
+                                radius=self.s(20), fill=rgba(self.theme["card"], 246),
+                                outline=rgba(self.theme["card_edge"], 255),
                                 width=self.s(2))
             # inner top highlight
             d.rounded_rectangle((self.s(x + 4), self.s(y + 4), self.s(x + CARD_W - 4), self.s(y + CARD_H - 4)),
-                                radius=self.s(16), outline=(22, 35, 53, 255), width=self.s(1))
+                                radius=self.s(16), outline=rgba(self.theme["card_inner"], 255),
+                                width=self.s(1))
             d.line([(self.s(x + 24), self.s(y + 15)), (self.s(x + CARD_W - 24), self.s(y + 15))],
                    fill=rgba(card["accent"], 80), width=self.s(1))
             self._draw_title(d, x, y, card)
@@ -306,7 +384,7 @@ class ProDashboard:
 
         # A faint neon strip at the very bottom of the canvas.
         d.line([(0, self.s(H - 3)), (self.s(W), self.s(H - 3))],
-               fill=(30, 47, 72, 180), width=self.s(2))
+               fill=rgba(self.theme["card_edge"], 180), width=self.s(2))
         return img
 
     @staticmethod
@@ -411,7 +489,7 @@ class ProDashboard:
                   fill=rgba(status_color, 255))
         d.text((self.s(tx - 56), self.s(MARGIN_Y + 38)), status_text,
                font=self.f_cjk(15),
-               fill=rgba(status_color if status_text == "警告" else TEXT, 255),
+               fill=rgba(status_color if status_text == "警告" else self.theme["text"], 255),
                anchor="lm")
 
         # Warning pulse: a bright card rim and a brighter status label.
@@ -430,10 +508,10 @@ class ProDashboard:
                 radius=self.s(21), outline=edge, width=self.s(2),
             )
 
-    def render(self, values=None, statuses=None, pulse=0.0):
-        values = values or {c["key"]: c["value"] for c in CARDS}
+    def render(self, values=None, statuses=None, pulse=0.0, startup=0.0):
+        values = values or {c["key"]: c["value"] for c in self.cards}
         img = self.base.copy()
-        for i, card in enumerate(CARDS):
+        for i, card in enumerate(self.cards):
             x = MARGIN_X + i * (CARD_W + 16)
             value = values.get(card["key"], card["value"])
             if statuses and card["key"] in statuses:
@@ -441,6 +519,9 @@ class ProDashboard:
             else:
                 status_text, status_color = self.classify(card, value)
             self._draw_dynamic_gauge(img, x, card, value, status_text, status_color, pulse)
+        if startup > 0:
+            img = Image.blend(img.convert("RGB"), self.startup_tint,
+                              0.32 * max(0.0, min(1.0, startup)))
         if self.scale != 1.0:
             img = img.resize((W, H), Image.Resampling.LANCZOS)
         return img.convert("RGB")
@@ -457,8 +538,9 @@ def main():
 
     ap = argparse.ArgumentParser()
     ap.add_argument("--send", action="store_true")
+    ap.add_argument("--theme", choices=THEME_NAMES, default="cyber")
     args = ap.parse_args()
-    pro = ProDashboard(scale=2.0)
+    pro = ProDashboard(scale=2.0, theme=args.theme)
     img = pro.render()
     out = BASE_DIR / "out"
     out.mkdir(parents=True, exist_ok=True)
