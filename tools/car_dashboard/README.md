@@ -7,6 +7,18 @@ Trofeo Vision 9.16″ display.
 |---|
 | ![mock](assets/car_dashboard_mock.png) |
 
+## Pro pointer-gauge design
+
+![Pro dashboard](assets/car_dashboard_pro.png)
+
+The Pro variant adds:
+
+- dark carbon/glass dashboard with a blurred ambient glow
+- chrome gauge bezels, deep radial faces and neon outer rings
+- gradient active arcs, redline arcs and glowing tapered needles
+- Rajdhani numerals and units, Noto Sans CJK SC Chinese titles
+- a static base cache, so animated updates only redraw the moving parts
+
 > The screen's **built-in 4-card dashboard does not support pointer gauges or
 > Chinese**. This mock is a custom UI that the host renders and sends as a JPEG
 > frame (`FRAME_JPEG`). It is not the firmware's built-in dashboard API.
@@ -28,6 +40,8 @@ or battery < 12.0 V.
 
 - Python 3.10+
 - Pillow (`pip install pillow`)
+- Rajdhani fonts are bundled in `fonts/` (SIL Open Font License 1.1; see
+  `fonts/OFL-Rajdhani.txt`).
 - A Noto Sans CJK SC font. On Arch/Omarchy the default path is
   `/usr/share/fonts/noto-cjk/NotoSansCJK-VF.otf.ttc` at face indexes
   `262146` (Regular) and `393218` (Bold).
@@ -62,12 +76,25 @@ Run the random gauge animation:
 python tools/car_dashboard/car_dashboard_animate.py --seconds 20 --fps 12
 ```
 
+Generate/send the Pro static frame:
+
+```bash
+python tools/car_dashboard/car_dashboard_pro.py --send
+```
+
+Run the Pro random animation:
+
+```bash
+python tools/car_dashboard/car_dashboard_pro_animate.py --seconds 20 --fps 20
+```
+
 Generated files go to `tools/car_dashboard/out/`.
 
-The animation renders at native 1920×462 (the static mock renders at 2× and
-downsamples). It uses full-screen JPEG frames; on the test host the maximum
-measured rate was about 20 FPS, below the display's 48/60 Hz limits. To go
-faster, several options exist:
+The animations render at native 1920×462 (the static mocks render at 2× and
+downsample). They use full-screen JPEG frames; on the test host the maximum
+measured rate was about 20 FPS, below the display's 48/60 Hz limits. The Pro
+renderer caches the static background and reached 20 FPS with the random
+animation. To go faster, several options exist:
 
 - send only the changing needle/value rectangles (`RECT_RAW` / `RECT_JPEG`)
 - cache the static dashboard background and only redraw the needles
@@ -84,4 +111,5 @@ need a USB hub (and multi-device handling) or two ESP32-S3 boards.
 
 The mock scripts are part of this repository and follow its license. The
 preview image uses the system Noto Sans CJK SC font; see the font's license
-for redistribution of rendered output.
+for redistribution of rendered output. The bundled Rajdhani fonts are under
+the SIL Open Font License 1.1; see `fonts/OFL-Rajdhani.txt`.
