@@ -60,14 +60,23 @@ The display is then ready for `LAYOUT_SELECT 3` and `WIDGET_DATA`.
 
 ## Build this ESP32 program
 
-Targets ESP-IDF v5.5.2 for `esp32s3` (this workspace does not have ESP-IDF
-installed, so the project still needs a first compile on the development host):
+Targets ESP-IDF v5.5.2 for `esp32s3`:
 
 ```sh
 cd esp32/can_dashboard
 idf.py set-target esp32s3
 idf.py build
 idf.py -p <PORT> flash monitor
+```
+
+The project has been compiled successfully with ESP-IDF v5.5.2 in this
+workspace. Runtime behavior on the physical IBMU board is still to be verified.
+
+If tool downloads from GitHub are slow or fail, set the Espressif asset mirror
+before running `install.sh`:
+
+```sh
+export IDF_GITHUB_ASSETS=dl.espressif.cn/github_assets
 ```
 
 The IBMU board's native USB port is the only console. Once USB host mode starts
