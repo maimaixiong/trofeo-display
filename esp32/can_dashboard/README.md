@@ -69,6 +69,20 @@ idf.py build
 idf.py -p <PORT> flash monitor
 ```
 
+If you open a fresh shell and see `No module named 'click'` from `idf.py`, the
+ESP-IDF environment was not loaded (or another Python was picked up). Use the
+included wrapper instead of `idf.py`:
+
+```sh
+cd /home/ding/work/trofeo-display/esp32/can_dashboard
+./idf.sh --version
+./idf.sh -p /dev/ttyACM0 flash
+```
+
+It sources `~/esp/esp-idf/export.sh` and executes `idf.py` with the ESP-IDF
+virtualenv every time. If ESP-IDF is installed somewhere else, set
+`IDF_ROOT=/path/to/esp-idf`.
+
 The project has been compiled successfully with ESP-IDF v5.5.2 in this
 workspace. Runtime behavior on the physical IBMU board is still to be verified.
 
