@@ -1,0 +1,87 @@
+# Trofeo car dashboard mock
+
+Host-side Photoshop/JPEG mock of a 4-card automotive instrument panel for the
+Trofeo Vision 9.16″ display.
+
+| Preview |
+|---|
+| ![mock](assets/car_dashboard_mock.png) |
+
+> The screen's **built-in 4-card dashboard does not support pointer gauges or
+> Chinese**. This mock is a custom UI that the host renders and sends as a JPEG
+> frame (`FRAME_JPEG`). It is not the firmware's built-in dashboard API.
+
+## What it draws
+
+Four cards on a 1920×462 canvas:
+
+- 转速 / RPM, 0–8000 with redline
+- 车速 / KM/H, 0–180
+- 水温 / °C, 40–130 with redline
+- 电压 / V, 10–16 with low-voltage red
+
+Each card has a circular pointer gauge, a Chinese title, a digital value and a
+status lamp. The status lamp changes to 警告 when RPM > 6500, coolant > 110 °C
+or battery < 12.0 V.
+
+## Requirements
+
+- Python 3.10+
+- Pillow (`pip install pillow`)
+- A Noto Sans CJK SC font. On Arch/Omarchy the default path is
+  `/usr/share/fonts/noto-cjk/NotoSansCJK-VF.otf.ttc` at face indexes
+  `262146` (Regular) and `393218` (Bold).
+- For `--send` or the animation: the display connected on `0416:540F` and the
+  host library from this repository (`host/`).
+
+Override font selection if needed:
+
+```bash
+export TROFEO_CJK_FONT=/path/to/NotoSansCJK.ttc
+export TROFEO_CJK_REGULAR_INDEX=262146
+export TROFEO_CJK_BOLD_INDEX=393218
+```
+
+## Run
+
+Generate the static preview:
+
+```bash
+python tools/car_dashboard/car_dashboard_mock.py
+```
+
+Generate and send the static frame (`hold=True` keeps it on screen):
+
+```bash
+python tools/car_dashboard/car_dashboard_mock.py --send
+```
+
+Run the random gauge animation:
+
+```bash
+python tools/car_dashboard/car_dashboard_animate.py --seconds 20 --fps 12
+```
+
+Generated files go to `tools/car_dashboard/out/`.
+
+The animation renders at native 1920×462 (the static mock renders at 2× and
+downsamples). It uses full-screen JPEG frames; on the test host the maximum
+measured rate was about 20 FPS, below the display's 48/60 Hz limits. To go
+faster, several options exist:
+
+- send only the changing needle/value rectangles (`RECT_RAW` / `RECT_JPEG`)
+- cache the static dashboard background and only redraw the needles
+- move gauge rendering into the display firmware so the ESP32 only sends values
+
+## Relation to the ESP32-S3 car project
+
+This directory is only the visual reference and host animation test. The real
+system will have an ESP32-S3 read CAN (500 kbit/s) and send values over USB to
+one or two displays. The display has only one USB OTG host port, so two screens
+need a USB hub (and multi-device handling) or two ESP32-S3 boards.
+
+## License
+
+The mock scripts are part of this repository and follow its license. The
+preview image uses the system Noto Sans CJK SC font; see the font's license
+for redistribution of rendered output.
