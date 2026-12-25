@@ -554,11 +554,13 @@ static void gauge_draw_card(uint32_t *fb_words, const card_box_t *box,
     int32_t lamp_cx = bx + bw - 88;
     int32_t lamp_cy = by + 36;
     vyuy_fill_circle(fb_words, lamp_cx, lamp_cy, 7, lamp);
-    vyuy_draw_cjk(fb_words, (uint32_t)(bx + (int32_t)status_x), box->y + 26u,
-                 warning ? lamp : G_TEXT,
-                 warning ? k_status_warn : k_status_ok,
-                 k_cjk_status, sizeof(k_cjk_status) / sizeof(k_cjk_status[0]),
-                 CJK_STATUS_CELL);
+    if (card->status != 0u) {
+        vyuy_draw_cjk(fb_words, (uint32_t)(bx + (int32_t)status_x), box->y + 26u,
+                     warning ? lamp : G_TEXT,
+                     warning ? k_status_warn : k_status_ok,
+                     k_cjk_status, sizeof(k_cjk_status) / sizeof(k_cjk_status[0]),
+                     CJK_STATUS_CELL);
+    }
 
     gauge_geom_t g;
     gauge_geometry(box, index, &g);

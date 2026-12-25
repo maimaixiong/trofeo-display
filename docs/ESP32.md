@@ -153,6 +153,24 @@ with NetTrofeoDevice("192.0.2.10") as dev:    # ESP32 的 IP
 - **没有密码和加密**，同一网络里的任何人都能往屏幕上画东西，请只在信任的网络里使用。
 - Trofeo Stream 暂不支持 Wi-Fi 推流。
 
+## CAN 仪表（IBMU 板）
+
+仓库里的 [`esp32/can_dashboard`](../esp32/can_dashboard/README.md) 是一个面向
+IBMU_WIFI 板的 CAN 仪表工程：ESP32-S3 以 500 kbit/s 读取标准 OBD-II，只通过
+`WIDGET_DATA` 发四个数值，屏幕固件自己绘制 2 大 2 小指针表盘和中文标题。
+
+![屏幕固件自绘的 2 大 2 小指针仪表](images/dashboard_gauge.png)
+
+需要先把屏幕固件升级到包含布局 3 的版本：
+
+```sh
+python firmware/build.py --toolchain-bin <arm-none-eabi>/bin --name trofeo-gauge
+trofeo open-ota firmware/build/trofeo-gauge.bin
+```
+
+IBMU 板的接线、12 V 供电、USB 5 V 限制和 OBD-II 说明见
+[`esp32/can_dashboard/README.md`](../esp32/can_dashboard/README.md)。
+
 ## 主机程序要点
 
 - 屏幕没有出现时，每隔几秒重新枚举一次（直连 6 秒、经集线器 20 秒都能用）。屏幕上电比 ESP32 慢时，第一次枚举可能失败，属于正常现象。
