@@ -37,7 +37,7 @@ _Static_assert(sizeof(tdof_widget_item_t) == 48u, "widget item must be 48 bytes"
                       DASH_UPD_STATUS | DASH_UPD_ACCENT)
 
 #define WIDGET_FLAGS (TDOF_FLAG_VSYNC | TDOF_FLAG_HOLD)
-#define DASH_UPDATE_MS 80
+#define DASH_UPDATE_MS 20
 
 /* UTF-8: 水温, 转速, 车速, 电压. Widget order matches firmware layout 3:
  * coolant, RPM, speed, battery. */
