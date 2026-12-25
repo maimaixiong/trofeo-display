@@ -170,6 +170,8 @@ trofeo open-ota firmware/build/trofeo-gauge.bin
 
 IBMU 板的接线、12 V 供电、USB 5 V 限制和 OBD-II 说明见
 [`esp32/can_dashboard/README.md`](../esp32/can_dashboard/README.md)。
+ESP-IDF v5.5.2 的安装与构建环境、Kvaser/SocketCAN 配置、`can-utils` 等安装包
+以及实际调试中遇到的问题，也记录在同一个 README 中。
 
 ## 主机程序要点
 

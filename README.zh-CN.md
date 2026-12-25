@@ -173,6 +173,8 @@ with OpenTrofeoDevice() as dev:
 
 接线、实测帧率、发画面的步骤、屏幕自带的绘制能力和常见问题见 [ESP32-S3 指南](docs/ESP32.md)。想走 Wi-Fi 推流，可以直接用现成的 [ESP32-S3 Wi-Fi 桥](esp32/wifi_bridge/README.md)：它把电脑发来的协议转给屏幕，电脑端把 `OpenTrofeoDevice` 换成 `NetTrofeoDevice`，其余代码不用改。
 
+汽车项目里的 IBMU CAN 仪表（2 大 2 小指针表、500 kbit/s CAN/OBD-II 固件示例和 Kvaser/SocketCAN 台架模拟器）见 [esp32/can_dashboard/README.md](esp32/can_dashboard/README.md)。里面也记录了已验证的 ESP-IDF 安装环境、安装包和实际调试中遇到的问题。
+
 ## 文档
 
 | 文档 | 内容 |

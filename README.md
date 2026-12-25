@@ -178,6 +178,8 @@ Firmware 1.2 also works with full-speed USB hosts, so an ESP32-S3 can drive the 
 
 The [ESP32-S3 guide](docs/ESP32.md) covers wiring, measured frame rates, how to send frames, what the display can draw by itself, and troubleshooting. Want to stream over Wi-Fi? The ready-made [ESP32-S3 Wi-Fi bridge](esp32/wifi_bridge/README.md) forwards the protocol from your computer to the display; swap `OpenTrofeoDevice` for `NetTrofeoDevice` and the rest of your code stays the same.
 
+For the car-specific IBMU CAN dashboard — 2-large/2-small pointer gauges, a 500 kbit/s CAN/OBD-II firmware example and a Kvaser/SocketCAN bench simulator — see [esp32/can_dashboard/README.md](esp32/can_dashboard/README.md). It also records the verified ESP-IDF setup, installed packages and the problems encountered during bring-up.
+
 ## Documentation
 
 | Document | Contents |
