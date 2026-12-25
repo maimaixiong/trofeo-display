@@ -23,11 +23,16 @@ class TestDashboard(unittest.TestCase):
         raw = item.pack()
         self.assertEqual(len(raw), 48)
 
+        cn = WidgetUpdate(0, title="水温", value="91", progress_pm=567)
+        self.assertEqual(cn.pack()[8:14], "水温".encode("utf-8"))
+
         dev = OpenTrofeoDevice()
         reply = OpenReply(CMD_WIDGET_DATA, 0, 1, 1, 0x200000, 1, 500, "TDOF-DISP-0.9", CAP_DASHBOARD)
         with patch.object(dev, "transact", return_value=reply) as transact:
             dev.select_layout(1)
             self.assertEqual(transact.call_args.args[0], CMD_LAYOUT_SELECT)
+            dev.select_layout(3)
+            self.assertEqual(transact.call_args.kwargs["arg0"], 3)
             dev.send_widget_data([item])
             self.assertEqual(transact.call_args.args[0], CMD_WIDGET_DATA)
             self.assertEqual(transact.call_args.kwargs["arg0"], 1)

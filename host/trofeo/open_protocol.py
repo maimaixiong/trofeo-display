@@ -242,7 +242,7 @@ class WidgetUpdate:
             mask |= DASH_UPD_STATUS
         if self.accent is not None:
             mask |= DASH_UPD_ACCENT
-        t_bytes = (self.title or "").encode("ascii", errors="replace")[:15]
+        t_bytes = (self.title or "").encode("utf-8", errors="replace")[:15]
         v_bytes = (self.value or "").encode("ascii", errors="replace")[:23]
         return WIDGET_ITEM_STRUCT.pack(
             self.widget_id,
@@ -851,9 +851,12 @@ class OpenTrofeoDevice:
         )
 
     def select_layout(self, layout_id: int, *, vsync: bool = True, hold: bool = True) -> OpenReply:
-        """Select a built-in firmware dashboard layout (0=off, 1=4-card, 2=2-wide+2-compact)."""
-        if not 0 <= layout_id <= 2:
-            raise ValueError(f"layout_id must be 0..2, got {layout_id}")
+        """Select a built-in firmware dashboard layout.
+
+        0=off, 1=4-card, 2=2-wide+2-compact, 3=2-large/2-small pointer gauges.
+        """
+        if not 0 <= layout_id <= 3:
+            raise ValueError(f"layout_id must be 0..3, got {layout_id}")
         flags = (FRAME_FLAG_VSYNC if vsync else 0) | (FRAME_FLAG_HOLD if hold else 0)
         return self.transact(CMD_LAYOUT_SELECT, flags=flags, arg0=layout_id)
 

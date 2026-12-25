@@ -17,6 +17,7 @@
 #define DASH_LAYOUT_NONE     0u
 #define DASH_LAYOUT_4CARD    1u
 #define DASH_LAYOUT_2WIDE2   2u
+#define DASH_LAYOUT_GAUGE    3u
 
 typedef struct __attribute__((packed)) {
     uint8_t  widget_id;
@@ -36,7 +37,8 @@ void dashboard_invalidate_all_buffers(void);
 void dashboard_invalidate_buffer(uint32_t fb_idx);
 uint32_t dashboard_active_layout(void);
 
-/* Select built-in layout (0=disable, 1=4-card, 2=2-wide+2-compact). Returns 0 on OK. */
+/* Select built-in layout (0=disable, 1=4-card, 2=2-wide+2-compact,
+ * 3=2-large/2-small pointer gauges with CJK titles). Returns 0 on OK. */
 int dashboard_select_layout(uint32_t layout_id);
 
 /* Apply a batch of widget updates; returns number of updated cards or -1 on bad arg. */
