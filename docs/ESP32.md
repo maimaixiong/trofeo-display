@@ -173,6 +173,15 @@ IBMU 板的接线、12 V 供电、USB 5 V 限制和 OBD-II 说明见
 ESP-IDF v5.5.2 的安装与构建环境、Kvaser/SocketCAN 配置、`can-utils` 等安装包
 以及实际调试中遇到的问题，也记录在同一个 README 中。
 
+在仓库根目录可以用 `scripts/env.sh` 快速进入环境：
+
+```sh
+./scripts/env.sh dev     # ESP-IDF，进入 esp32/can_dashboard
+./scripts/env.sh test    # can0 500 kbit/s，进入仓库根目录
+./scripts/env.sh sim     # 测试环境 + 前台运行 OBD 模拟器
+./scripts/env.sh tmux    # 同时打开 dev 和 test 两个 tmux 窗口
+```
+
 ## 主机程序要点
 
 - 屏幕没有出现时，每隔几秒重新枚举一次（直连 6 秒、经集线器 20 秒都能用）。屏幕上电比 ESP32 慢时，第一次枚举可能失败，属于正常现象。

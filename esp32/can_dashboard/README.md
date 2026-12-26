@@ -135,6 +135,32 @@ If ESP-IDF is installed under another directory, run with
   disappears. For later flashing, put the board into download mode using its
   BOOT strap and reset it, then connect a USB device cable.
 
+## Environment shortcut script
+
+From the repository root, `scripts/env.sh` enters the two working
+environments:
+
+```sh
+./scripts/env.sh dev     # ESP-IDF shell, in esp32/can_dashboard
+./scripts/env.sh test    # can0 UP at 500 kbit/s, in the repository root
+./scripts/env.sh sim     # test environment + OBD responder in the foreground
+./scripts/env.sh tmux    # tmux session with dev and test windows
+```
+
+`dev` sources `~/esp/esp-idf/export.sh` and changes to
+`esp32/can_dashboard`. `test` verifies `can0`, configures it at 500 kbit/s if
+needed (it may ask for sudo), and prints the simulator, `candump` and
+`cansend` commands. `sim` additionally runs `tools/can_obd_sim.py`; extra
+arguments go to the simulator, for example
+`./scripts/env.sh sim --speed 6`.
+
+Each mode can also run one command instead of opening a shell:
+
+```sh
+./scripts/env.sh dev idf.py build
+./scripts/env.sh test ip -details link show can0
+```
+
 ## CAN protocol
 
 `can_obd.c` currently polls standard OBD-II on 500 kbit/s:
