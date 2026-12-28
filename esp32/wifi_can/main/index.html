@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trofeo WiFi / CAN</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0b1118;
+    --panel: #121b26;
+    --border: #26384d;
+    --text: #e7f1fb;
+    --muted: #8ca4bc;
+    --accent: #37d6b3;
+    --warn: #ffbf47;
+    --bad: #ff6b6b;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: radial-gradient(circle at top left, #142333 0, var(--bg) 45%);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  main { max-width: 1100px; margin: 0 auto; padding: 28px 18px 48px; }
+  header { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 1.6rem; letter-spacing: .02em; }
+  h2 { margin: 0 0 12px; font-size: 1rem; font-weight: 600; }
+  small { color: var(--muted); font-weight: 400; }
+  .pill {
+    border: 1px solid var(--border); border-radius: 999px;
+    padding: 5px 10px; font-size: .8rem; color: var(--muted);
+  }
+  .pill.ok { color: #062c24; background: var(--accent); border-color: var(--accent); }
+  .pill.bad { color: var(--bad); border-color: var(--bad); }
+  .bar {
+    display: grid; gap: 6px; margin: 18px 0;
+    padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px;
+    background: rgba(18, 27, 38, .78); font-size: .88rem; color: var(--muted);
+  }
+  .bar b { color: var(--text); font-weight: 600; }
+  .cards {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px; margin-bottom: 18px;
+  }
+  .card {
+    padding: 14px; border: 1px solid var(--border); border-radius: 12px;
+    background: var(--panel);
+  }
+  .card .label { color: var(--muted); font-size: .8rem; }
+  .card .value {
+    font-family: var(--mono); font-size: 2rem; line-height: 1.15;
+    margin-top: 8px; color: var(--accent);
+  }
+  .card .value.off { color: var(--muted); }
+  .card .unit { color: var(--muted); font-size: .8rem; margin-left: 4px; }
+  .panel {
+    padding: 16px; border: 1px solid var(--border); border-radius: 12px;
+    background: var(--panel); margin-bottom: 18px;
+  }
+  .sendrow { display: flex; gap: 8px; flex-wrap: wrap; }
+  input {
+    flex: 1 1 340px; min-width: 0; padding: 11px 12px;
+    border: 1px solid var(--border); border-radius: 8px;
+    background: #0a1119; color: var(--text); font-family: var(--mono);
+  }
+  input:focus { outline: 2px solid rgba(55, 214, 179, .35); border-color: var(--accent); }
+  button {
+    padding: 11px 20px; border: 0; border-radius: 8px; cursor: pointer;
+    background: var(--accent); color: #05241e; font-weight: 700;
+  }
+  button:hover { filter: brightness(1.08); }
+  .hint, .msg { margin-top: 10px; color: var(--muted); font-size: .82rem; }
+  .msg { min-height: 1.2em; color: var(--accent); }
+  code { font-family: var(--mono); color: #b8d8f2; }
+  .tablewrap { max-height: 340px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+  table { border-collapse: collapse; width: 100%; font-family: var(--mono); font-size: .8rem; }
+  th, td { padding: 7px 9px; border-bottom: 1px solid #1d2a39; text-align: left; white-space: nowrap; }
+  th { position: sticky; top: 0; background: #0e1721; color: var(--muted); font-weight: 600; }
+  tbody tr:last-child td { border-bottom: 0; }
+  .empty { color: var(--muted); text-align: center; padding: 20px; }
+  @media (max-width: 720px) {
+    .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 420px) {
+    .cards { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Trofeo WiFi / CAN</h1>
+    <span id="conn" class="pill">连接中</span>
+  </header>
+
+  <div class="bar">
+    <div>WiFi：<b id="wifi-mode">--</b> · SSID <b id="wifi-ssid">--</b> · IP <b id="wifi-ip">--</b></div>
+    <div>CAN：<b id="can-state">--</b> · RX <b id="can-rx">--</b> · TX <b id="can-tx">--</b> · 错误 <b id="can-errors">--</b> · 队列 <b id="can-queued">--</b></div>
+  </div>
+
+  <section class="cards">
+    <div class="card">
+      <div class="label">转速 <small>RPM</small></div>
+      <div class="value off" id="rpm">--</div>
+    </div>
+    <div class="card">
+      <div class="label">车速 <small>km/h</small></div>
+      <div class="value off" id="speed">--</div>
+    </div>
+    <div class="card">
+      <div class="label">水温 <small>°C</small></div>
+      <div class="value off" id="coolant">--</div>
+    </div>
+    <div class="card">
+      <div class="label">电压 <small>V</small></div>
+      <div class="value off" id="voltage">--</div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>发送 CAN 报文 <small>can-utils 格式：ID#DATA</small></h2>
+    <div class="sendrow">
+      <input id="frame" placeholder="7DF#02010C0000000000" autocomplete="off" spellcheck="false">
+      <button id="send">发送</button>
+    </div>
+    <div id="msg" class="msg"></div>
+    <div class="hint">
+      示例 OBD 请求：<code>7DF#02010C0000000000</code>（转速）。
+      TCP 原始 CAN：<code id="tcp-host">192.168.4.1:3333</code>，发送同样的 `ID#DATA` 行，会持续收到收到的 CAN 帧。
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>最近收到的 CAN 帧 <small id="frame-count"></small></h2>
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>Seq</th><th>时间(ms)</th><th>ID</th><th>DLC</th><th>DATA</th><th>Flags</th></tr>
+        </thead>
+        <tbody id="frames">
+          <tr><td colspan="6" class="empty">等待 CAN 报文...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let after = 0;
+let frameCount = 0;
+
+function setText(id, text, valid) {
+  const el = $(id);
+  el.textContent = text;
+  el.classList.toggle('off', !valid);
+}
+
+function addFrame(frame) {
+  const tbody = $('frames');
+  const empty = tbody.querySelector('.empty');
+  if (empty) {
+    empty.parentElement.remove();
+  }
+  const tr = document.createElement('tr');
+  const flags = [];
+  if (frame.ext) flags.push('EXT');
+  if (frame.rtr) flags.push('RTR');
+  const cells = [
+    String(frame.seq),
+    String(frame.ms),
+    frame.id,
+    String(frame.dlc),
+    frame.rtr ? '-' : frame.data,
+    flags.length ? flags.join(' ') : 'STD',
+  ];
+  for (const value of cells) {
+    const td = document.createElement('td');
+    td.textContent = value;
+    tr.appendChild(td);
+  }
+  tbody.appendChild(tr);
+  while (tbody.children.length > 120) {
+    tbody.removeChild(tbody.firstElementChild);
+  }
+  tbody.scrollIntoView({ block: 'nearest' });
+  frameCount++;
+  $('frame-count').textContent = `(${frameCount})`;
+}
+
+async function refresh() {
+  try {
+    const status = await (await fetch('/api/status', { cache: 'no-store' })).json();
+    $('wifi-mode').textContent = status.wifi.mode || '--';
+    $('wifi-ssid').textContent = status.wifi.ssid || '--';
+    $('wifi-ip').textContent = status.wifi.ip || '--';
+    $('can-state').textContent = status.can.state || '--';
+    $('can-rx').textContent = status.can.rx;
+    $('can-tx').textContent = status.can.tx;
+    $('can-errors').textContent = (status.can.tx_errors || 0) + (status.can.bus_errors || 0);
+    $('can-queued').textContent = status.can.tx_queued;
+    const tcpPort = status.ports ? status.ports.tcp : 3333;
+    $('tcp-host').textContent = (status.wifi.ip && status.wifi.ip !== '-' ? status.wifi.ip : '192.168.4.1') + ':' + tcpPort;
+
+    const obd = status.obd;
+    setText('rpm', obd.valid.rpm ? obd.rpm.toFixed(0) : '--', obd.valid.rpm);
+    setText('speed', obd.valid.speed ? obd.speed.toFixed(0) : '--', obd.valid.speed);
+    setText('coolant', obd.valid.coolant ? obd.coolant.toFixed(0) : '--', obd.valid.coolant);
+    setText('voltage', obd.valid.voltage ? obd.voltage.toFixed(1) : '--', obd.valid.voltage);
+
+    $('conn').textContent = status.wifi.connected ? '已连接' : '未连接';
+    $('conn').className = 'pill ' + (status.wifi.connected ? 'ok' : 'bad');
+
+    const frames = await (await fetch('/api/frames?after=' + after, { cache: 'no-store' })).json();
+    for (const frame of frames) {
+      addFrame(frame);
+      if (frame.seq > after) after = frame.seq;
+    }
+  } catch (err) {
+    $('conn').textContent = 'HTTP 断开';
+    $('conn').className = 'pill bad';
+  }
+  setTimeout(refresh, 500);
+}
+
+async function sendFrame() {
+  const input = $('frame');
+  const frame = input.value.trim();
+  if (!frame) return;
+  $('msg').textContent = '发送中...';
+  try {
+    const res = await fetch('/api/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain' },
+      body: frame,
+    });
+    const text = await res.text();
+    let data = null;
+    try { data = JSON.parse(text); } catch (e) {}
+    if (res.ok && data && data.ok) {
+      $('msg').textContent = '已排队：' + data.frame;
+    } else {
+      $('msg').textContent = '失败：' + ((data && data.error) || text);
+    }
+  } catch (err) {
+    $('msg').textContent = '发送失败：' + err;
+  }
+}
+
+$('send').addEventListener('click', sendFrame);
+$('frame').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') sendFrame();
+});
+refresh();
+</script>
+</body>
+</html>

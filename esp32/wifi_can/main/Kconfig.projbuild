@@ -1,0 +1,61 @@
+menu "Trofeo WiFi/CAN debug"
+
+choice WIFI_CAN_MODE
+    prompt "WiFi mode"
+    default WIFI_CAN_MODE_AP
+
+config WIFI_CAN_MODE_AP
+    bool "Access point (softAP)"
+
+config WIFI_CAN_MODE_STA
+    bool "Station (join an existing network)"
+
+endchoice
+
+config WIFI_CAN_AP_SSID
+    string "AP SSID"
+    depends on WIFI_CAN_MODE_AP
+    default "Trofeo-CAN"
+
+config WIFI_CAN_AP_PASSWORD
+    string "AP password (8+ characters; empty = open)"
+    depends on WIFI_CAN_MODE_AP
+    default "trofeocan"
+
+config WIFI_CAN_AP_CHANNEL
+    int "AP channel"
+    depends on WIFI_CAN_MODE_AP
+    range 1 13
+    default 1
+
+config WIFI_CAN_STA_SSID
+    string "Station SSID"
+    depends on WIFI_CAN_MODE_STA
+    default ""
+
+config WIFI_CAN_STA_PASSWORD
+    string "Station password"
+    depends on WIFI_CAN_MODE_STA
+    default ""
+
+config WIFI_CAN_HOSTNAME
+    string "Station hostname"
+    depends on WIFI_CAN_MODE_STA
+    default "trofeo-can"
+
+config WIFI_CAN_HTTP_PORT
+    int "HTTP/Web port"
+    range 1 65535
+    default 80
+
+config WIFI_CAN_TCP_PORT
+    int "Raw CAN TCP port"
+    range 1 65535
+    default 3333
+
+config WIFI_CAN_OBD_POLL_MS
+    int "OBD-II poll interval in ms (0 = do not poll actively)"
+    range 0 10000
+    default 200
+
+endmenu
