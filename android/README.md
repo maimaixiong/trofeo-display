@@ -47,22 +47,30 @@ No `local.properties` is committed; Android Studio creates it with your SDK path
 
 ### Display bridge
 - **Ping** verifies the bridge and screen answer (TDOF `PING`).
-- **Read info** decodes the `INFO` reply (width/height/brightness/FPS).
+- **Read info** decodes the `INFO` reply (width/height/brightness/FPS, plus the
+  capability bits and native framebuffer size).
 - **Brightness** slider sends `SET_BRIGHTNESS` (0–100%).
 - **Test pattern / Animated** send `TEST_PATTERN`.
 - **Fill color** swatches send `FILL` with an RGB565 color.
+- **Frame streaming** — encodes a 1920×462 test pattern (color bars + orientation
+  markers + text) into the device's native RGB565 layout and pushes it with
+  `FRAME_RAW`. A **180° rotation** toggle applies the panel compensation; flip it
+  if the image lands upside down.
 
-Full JPEG / rectangle frame streaming to the display is **not** implemented yet;
-that is the natural next step (it needs a JPEG encoder and the pipelined
-`RECT_JPEG`/`PRESENT` flow from `host/trofeo/net_device.py`).
+The TDOF frame pipeline is implemented at the protocol level — `FRAME_RAW`,
+`FRAME_JPEG`, `RECT_RAW`, `RECT_JPEG` and `PRESENT`/`query_present`, including
+the pipelined rectangle replies drained on `PRESENT` (matching
+`host/trofeo/net_device.py`). The built-in demo uses `FRAME_RAW`; the rectangle
+and JPEG paths are available for a future partial-refresh / camera stream.
 
 ## Project layout
 
 ```
 app/src/main/java/com/trofeo/connect/
-  model/      data classes + can-utils and TDOF codecs + JSON parsers
-  net/        CanGatewayClient (HTTP), TdofClient (raw TCP TDOF)
-  data/       TrofeoRepository (connection state, polling, actions)
+  model/      data classes + can-utils/TDOF codecs + JSON parsers
+              + NativeFrameEncoder (ARGB -> native RGB565)
+  net/        CanGatewayClient (HTTP), TdofClient (raw TCP TDOF + frame pipeline)
+  data/       TrofeoRepository (connection state, polling, actions), TestFrame
   vm/         MainViewModel
   ui/         ConnectionScreen, theme, can/*, display/*
   MainActivity.kt
@@ -88,3 +96,9 @@ app/src/test/ JVM unit tests for the can-utils and TDOF codecs
   `:3333` stream; the TCP client can be added later if live streaming is wanted.
 - AP and STA are compile-time firmware modes; the app just connects to whatever
   address the board ends up with.
+- The native frame orientation (0° vs 180°) follows the mapping documented in
+  `docs/USB_PROTOCOL.md` but has not been verified on a panel; use the **180°
+  rotation** toggle if the test image lands flipped.
+- A full `FRAME_RAW` is ~2 MiB and takes a few seconds over the USB full-speed
+  link. Partial `RECT_RAW`/`RECT_JPEG` refresh is implemented in the client but
+  not exercised by the demo UI yet.

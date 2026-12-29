@@ -155,6 +155,7 @@ private fun DisplayConnectedContent(viewModel: MainViewModel) {
                 onBrightness = { viewModel.displaySetBrightness(it) },
                 onTestPattern = { viewModel.displayTestPattern(it) },
                 onFill = { viewModel.displayFill(it) },
+                onStreamTestFrame = { viewModel.streamTestFrame(it) },
             )
         }
     }

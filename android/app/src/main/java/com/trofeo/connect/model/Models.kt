@@ -100,11 +100,30 @@ data class TdofReply(
     val capabilities: Long,
 )
 
-/** Decoded `INFO` (cmd 0x0002) reply. */
+/** Decoded `INFO` (cmd 0x0002) reply, with capability bits. */
 data class DisplayInfo(
     val width: Int,
     val height: Int,
     val brightness: Int,
     val fps: Int,
     val fwVer: String,
+    /** `val3`: native full-frame byte count (e.g. 544*1920*2). */
+    val maxFbBytes: Long,
+    val capabilities: Long,
+) {
+    val supportsJpeg: Boolean get() = capabilities and TdofConst.CAP_FRAME_JPEG != 0L
+    val supportsRectRaw: Boolean get() = capabilities and TdofConst.CAP_RECT_RAW != 0L
+    val supportsRectJpeg: Boolean get() = capabilities and TdofConst.CAP_RECT_JPEG != 0L
+
+    /** Native framebuffer column count implied by [maxFbBytes] (544 or 592). */
+    val framebufferWidth: Int
+        get() = if (maxFbBytes > 0) (maxFbBytes / (TdofConst.FB_HEIGHT * 2)).toInt() else TdofConst.FB_WIDTH
+}
+
+/** Result of `PRESENT` / `query_present`: scanout generation and back-buffer age. */
+data class PresentState(
+    val frontAddr: Long,
+    val backAge: Long,
+    val generation: Int,
+    val backAddr: Long,
 )

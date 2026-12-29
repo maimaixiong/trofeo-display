@@ -17,10 +17,12 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,9 +49,11 @@ fun DisplayControlScreen(
     onBrightness: (Int) -> Unit,
     onTestPattern: (Boolean) -> Unit,
     onFill: (Int) -> Unit,
+    onStreamTestFrame: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var brightness by remember { mutableFloatStateOf(80f) }
+    var rotate180 by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -115,6 +119,23 @@ fun DisplayControlScreen(
                         )
                     }
                 }
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Frame streaming", style = MaterialTheme.typography.bodyMedium)
+            Text(
+                "Encode a 1920x462 test pattern to native RGB565 and send it with " +
+                    "FRAME_RAW (~2 MiB; a few seconds over the USB full-speed link).",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Switch(checked = rotate180, onCheckedChange = { rotate180 = it })
+                Text(" 180° rotation", style = MaterialTheme.typography.bodyMedium)
+            }
+            Button(onClick = { onStreamTestFrame(rotate180) }) {
+                Text("Send test frame")
             }
         }
     }

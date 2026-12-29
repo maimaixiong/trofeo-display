@@ -81,6 +81,10 @@ class MainViewModel : ViewModel() {
         "Fill sent"
     }
 
+    fun streamTestFrame(rotate180: Boolean) = runDisplayAction {
+        repository.streamTestFrame(rotate180)
+    }
+
     private fun runDisplayAction(block: suspend () -> String) {
         viewModelScope.launch {
             _message.value = runCatching { block() }

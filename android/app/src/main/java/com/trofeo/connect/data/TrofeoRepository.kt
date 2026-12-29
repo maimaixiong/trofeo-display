@@ -4,6 +4,7 @@ import com.trofeo.connect.model.AppStatus
 import com.trofeo.connect.model.CanFrame
 import com.trofeo.connect.model.DeviceType
 import com.trofeo.connect.model.DisplayInfo
+import com.trofeo.connect.model.NativeFrameEncoder
 import com.trofeo.connect.net.CanGatewayClient
 import com.trofeo.connect.net.SendResult
 import com.trofeo.connect.net.TdofClient
@@ -179,6 +180,21 @@ class TrofeoRepository(private val scope: CoroutineScope) {
     suspend fun displayTestPattern(animate: Boolean) = requireTdof().testPattern(animate)
 
     suspend fun displayFill(rgb565: Int) = requireTdof().fill(rgb565)
+
+    /**
+     * Encode the built-in test pattern into a native RGB565 framebuffer and push
+     * it with FRAME_RAW. Returns a short status line for the UI.
+     */
+    suspend fun streamTestFrame(rotate180: Boolean): String {
+        val client = requireTdof()
+        val info = client.info()
+        val pixels = TestFrame.argb()
+        val native = NativeFrameEncoder.encode(pixels, info.framebufferWidth, rotate180)
+        client.sendRawFrame(native, waitVsync = true, hold = true)
+        val angle = if (rotate180) "180°" else "0°"
+        return "Sent ${native.size / 1024} KiB frame " +
+            "(${info.width}x${info.height}, stride ${info.framebufferWidth}, $angle)"
+    }
 
     private fun requireTdof(): TdofClient =
         tdofClient ?: throw TdofException("not connected to a display bridge")

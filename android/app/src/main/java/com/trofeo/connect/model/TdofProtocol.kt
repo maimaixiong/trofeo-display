@@ -21,6 +21,8 @@ object TdofProtocol {
     const val CMD_INFO = 0x0002
     const val CMD_SET_BRIGHTNESS = 0x0003
     const val CMD_SET_DISPLAY_CFG = 0x0004
+    const val CMD_FRAME_RAW = 0x0011
+    const val CMD_FRAME_JPEG = 0x0012
     const val CMD_TEST_PATTERN = 0x0013
     const val CMD_FILL = 0x0014
     const val CMD_RECT_RAW = 0x0022
@@ -105,6 +107,45 @@ object TdofProtocol {
             brightness = brightness,
             fps = fps,
             fwVer = reply.fwVer,
+            maxFbBytes = reply.val3,
+            capabilities = reply.capabilities,
         )
     }
+}
+
+/** Frame/capability/framebuffer constants from `open_protocol.py`. */
+object TdofConst {
+    // Capability bits (reply 0x2C).
+    const val CAP_FRAME_JPEG = 0x00000001L
+    const val CAP_READ_MEM = 0x00000002L
+    const val CAP_STATS = 0x00000004L
+    const val CAP_RECT_RAW = 0x00000008L
+    const val CAP_RECT_JPEG = 0x00000010L
+    const val CAP_TRIPLE_BUF = 0x00000020L
+    const val CAP_DASHBOARD = 0x00000040L
+    const val CAP_USB_FS = 0x00000080L
+
+    // Frame / rect / present flags.
+    const val FRAME_FLAG_CHECKSUM = 0x0001
+    const val FRAME_FLAG_VSYNC = 0x0002
+    const val FRAME_FLAG_HOLD = 0x0004
+    const val RECT_FLAG_BEGIN = 0x0001
+    const val PRESENT_FLAG_QUERY = 0x0001
+
+    // Native framebuffer geometry.
+    const val FB_WIDTH = 544
+    const val FB_HEIGHT = 1920
+    const val FB_BYTES = FB_WIDTH * FB_HEIGHT * 2
+
+    // Logical (visible) panel geometry.
+    const val LOGICAL_WIDTH = 1920
+    const val LOGICAL_HEIGHT = 462
+
+    const val MAX_JPEG_BYTES = 512 * 1024
+
+    /** Commands whose replies are pipelined (drained on the next non-pipelined command). */
+    val PIPELINED_COMMANDS = setOf(
+        TdofProtocol.CMD_RECT_RAW,
+        TdofProtocol.CMD_RECT_JPEG,
+    )
 }
