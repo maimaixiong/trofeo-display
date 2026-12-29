@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Simple gauge/needle mark for the launcher. Kept inside the 72dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Gauge arc -->
+    <path
+        android:strokeColor="#37D6B3"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M30,66 A24,24 0 1 1 78,66" />
+    <!-- Needle -->
+    <path
+        android:fillColor="#E7F1FB"
+        android:pathData="M54,58 L66,40 L58,60 Z" />
+    <!-- Hub -->
+    <path
+        android:fillColor="#37D6B3"
+        android:pathData="M54,54 m-6,0 a6,6 0 1,1 12,0 a6,6 0 1,1 -12,0" />
+</vector>
