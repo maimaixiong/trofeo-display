@@ -1,4 +1,4 @@
-menu "Trofeo WiFi/CAN debug"
+menu "myOBD WiFi/CAN gateway"
 
 choice WIFI_CAN_MODE
     prompt "WiFi mode"
@@ -15,12 +15,12 @@ endchoice
 config WIFI_CAN_AP_SSID
     string "AP SSID"
     depends on WIFI_CAN_MODE_AP
-    default "Trofeo-CAN"
+    default "myOBD"
 
 config WIFI_CAN_AP_PASSWORD
     string "AP password (8+ characters; empty = open)"
     depends on WIFI_CAN_MODE_AP
-    default "trofeocan"
+    default "myobdpass"
 
 config WIFI_CAN_AP_CHANNEL
     int "AP channel"
@@ -41,7 +41,7 @@ config WIFI_CAN_STA_PASSWORD
 config WIFI_CAN_HOSTNAME
     string "Station hostname"
     depends on WIFI_CAN_MODE_STA
-    default "trofeo-can"
+    default "myobd"
 
 config WIFI_CAN_HTTP_PORT
     int "HTTP/Web port"

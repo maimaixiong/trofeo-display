@@ -98,7 +98,7 @@ static esp_err_t start_ap(void) {
 #if CONFIG_WIFI_CAN_MODE_STA
 static esp_err_t start_sta(void) {
     if (strlen(CONFIG_WIFI_CAN_STA_SSID) == 0) {
-        ESP_LOGE(TAG, "STA SSID is empty; edit menuconfig -> Trofeo WiFi/CAN debug");
+        ESP_LOGE(TAG, "STA SSID is empty; edit menuconfig -> myOBD WiFi/CAN gateway");
         return ESP_ERR_INVALID_ARG;
     }
 

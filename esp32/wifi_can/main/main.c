@@ -23,7 +23,7 @@ void app_main(void) {
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
 
-    ESP_LOGI(TAG, "Trofeo WiFi/CAN debug (OBD-II 500 kbit/s, HTTP/Web + raw TCP)");
+    ESP_LOGI(TAG, "myOBD WiFi/CAN gateway (OBD-II 500 kbit/s, HTTP/Web + raw TCP)");
 
     err = can_bus_init();
     if (err == ESP_OK) {

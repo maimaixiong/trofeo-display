@@ -5,11 +5,11 @@ plugins {
 }
 
 android {
-    namespace = "com.trofeo.connect"
+    namespace = "com.myobd"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.trofeo.connect"
+        applicationId = "com.myobd"
         minSdk = 26
         targetSdk = 35
         versionCode = 1

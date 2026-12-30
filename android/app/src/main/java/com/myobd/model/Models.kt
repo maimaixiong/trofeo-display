@@ -1,0 +1,79 @@
+package com.myobd.model
+
+/** `wifi` block of `/api/status`. */
+data class WifiInfo(
+    val mode: String,
+    val ssid: String,
+    val ip: String,
+    val connected: Boolean,
+)
+
+/** `can` block of `/api/status`. */
+data class CanStatus(
+    val state: String,
+    val rx: Long,
+    val tx: Long,
+    val txErrors: Long,
+    val txQueued: Long,
+    val txDrops: Long,
+    val rxMissed: Long,
+    val busErrors: Long,
+    val arbLost: Long,
+    val obdSeen: Boolean,
+)
+
+/** `obd` block of `/api/status`. */
+data class ObdValues(
+    val rpm: Float,
+    val speed: Float,
+    val coolant: Float,
+    val voltage: Float,
+    val rpmValid: Boolean,
+    val speedValid: Boolean,
+    val coolantValid: Boolean,
+    val voltageValid: Boolean,
+)
+
+/** Full `/api/status` response. */
+data class AppStatus(
+    val uptimeMs: Long,
+    val httpPort: Int,
+    val tcpPort: Int,
+    val wifi: WifiInfo,
+    val can: CanStatus,
+    val obd: ObdValues,
+)
+
+/** One received CAN frame, as returned by `/api/frames` and the TCP stream. */
+data class CanFrame(
+    val seq: Long,
+    val ms: Long,
+    /** Identifier as hex text, e.g. `7E8` (std) or `18DAF110` (ext). */
+    val id: String,
+    val ext: Boolean,
+    val rtr: Boolean,
+    val dlc: Int,
+    /** Payload as uppercase hex pairs, e.g. `04410C2EE0000000`. */
+    val data: String,
+)
+
+/** A frame the user wants to transmit, before it is serialized to can-utils text. */
+data class CanFrameSpec(
+    val id: Long,
+    val ext: Boolean,
+    val rtr: Boolean,
+    val data: ByteArray,
+) {
+    /** can-utils text, e.g. `7DF#02010C0000000000`. */
+    fun toCanUtils(): String = CanFrameCodec.encode(id, ext, rtr, data)
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is CanFrameSpec) return false
+        return id == other.id && ext == other.ext && rtr == other.rtr &&
+            data.contentEquals(other.data)
+    }
+
+    override fun hashCode(): Int = 31 * (31 * (31 * id.hashCode() + ext.hashCode()) +
+        rtr.hashCode()) + data.contentHashCode()
+}

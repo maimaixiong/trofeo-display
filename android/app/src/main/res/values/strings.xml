@@ -1,19 +1,16 @@
 <resources>
-    <string name="app_name">Trofeo Connect</string>
+    <string name="app_name">myOBD</string>
 
     <!-- Connection screen -->
-    <string name="connect_title">Trofeo Connect</string>
-    <string name="connect_subtitle">Connect to a Trofeo device on your Wi-Fi network</string>
-    <string name="device_type_can">CAN debug gateway</string>
-    <string name="device_type_display">Display bridge</string>
-    <string name="host_label">Device IP / hostname</string>
-    <string name="host_hint_can">192.168.4.1</string>
-    <string name="host_hint_display">192.168.4.1</string>
+    <string name="connect_title">myOBD</string>
+    <string name="connect_subtitle">Connect to your OBD gateway on the Wi-Fi network</string>
+    <string name="host_label">Gateway IP / hostname</string>
+    <string name="host_hint">192.168.4.1</string>
     <string name="connect">Connect</string>
     <string name="disconnect">Disconnect</string>
     <string name="connecting">Connecting…</string>
 
-    <!-- CAN dashboard -->
+    <!-- OBD dashboard -->
     <string name="tab_dashboard">Dashboard</string>
     <string name="tab_log">CAN log</string>
     <string name="tab_send">Send</string>
@@ -32,12 +29,4 @@
     <string name="send">Send</string>
     <string name="send_queued">Queued</string>
     <string name="send_error">Error</string>
-
-    <!-- Display control -->
-    <string name="display_title">Display bridge</string>
-    <string name="display_ping">Ping</string>
-    <string name="display_info">Read info</string>
-    <string name="display_brightness">Brightness</string>
-    <string name="display_test_pattern">Test pattern</string>
-    <string name="display_fill">Fill color</string>
 </resources>

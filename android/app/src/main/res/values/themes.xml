@@ -1,7 +1,7 @@
 <resources>
     <!-- Compose owns the visual theme; this only needs to be a no-action-bar
          platform theme so the activity starts cleanly and edge-to-edge. -->
-    <style name="Theme.TrofeoConnect" parent="@android:style/Theme.Material.NoActionBar">
+    <style name="Theme.MyObd" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>

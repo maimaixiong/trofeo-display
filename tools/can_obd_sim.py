@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stand-alone OBD-II responder for the Trofeo CAN dashboard bench test.
+"""Stand-alone OBD-II responder for the myOBD CAN/OBD bench test.
 
 The IBMU ESP32 firmware is an OBD-II *client*: it sends requests to 0x7DF and
 parses replies from 0x7E8..0x7EF.  A bare cansend() does not drive the gauges;

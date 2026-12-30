@@ -284,7 +284,7 @@ static void process_tcp_line(int sock, char *line) {
 
 static void tcp_client_task(int sock) {
     const char *greeting =
-        "# Trofeo WiFi/CAN raw CAN debug\n"
+        "# myOBD raw CAN debug\n"
         "# send ID#DATA, receive received frames\n";
     tcp_send_all(sock, greeting, strlen(greeting));
 

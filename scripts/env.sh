@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Enter the Trofeo car-dashboard development or CAN test environment.
+# Enter the myOBD CAN/OBD gateway development or test environment.
 #
-# dev  : load ESP-IDF and enter a shell in esp32/can_dashboard
+# dev  : load ESP-IDF and enter a shell in esp32/wifi_can
 # test : bring up the Kvaser/SocketCAN interface at 500 kbit/s and enter a shell
 # sim  : like test, but run tools/can_obd_sim.py in the foreground
 # tmux : open both environments in one tmux session
@@ -13,14 +13,14 @@ SCRIPT_PATH="$SCRIPT_DIR/$(basename -- "${BASH_SOURCE[0]}")"
 IDF_ROOT="${IDF_ROOT:-$HOME/esp/esp-idf}"
 CAN_IFACE="${CAN_IFACE:-can0}"
 CAN_BITRATE="${CAN_BITRATE:-500000}"
-TMUX_SESSION="${TROFEO_TMUX_SESSION:-trofeo-car}"
+TMUX_SESSION="${MYOBD_TMUX_SESSION:-myobd}"
 
 usage() {
     cat <<'EOF'
 Usage: ./scripts/env.sh <mode> [command ...]
 
 Modes:
-  dev   Source ESP-IDF v5.5.2 and enter a shell in esp32/can_dashboard.
+  dev   Source ESP-IDF v5.5.2 and enter a shell in esp32/wifi_can.
   test  Bring up CAN at 500 kbit/s, verify can-utils, and enter a shell in
         the repository root. The test commands are printed at startup.
   sim   Like test, but run tools/can_obd_sim.py in the foreground.
@@ -66,11 +66,11 @@ setup_dev() {
     export IDF_ROOT
     # shellcheck disable=SC1091
     source "$IDF_ROOT/export.sh" >/dev/null
-    cd "$REPO_ROOT/esp32/can_dashboard"
+    cd "$REPO_ROOT/esp32/wifi_can"
     local version
     version="$("$IDF_PYTHON_ENV_PATH/bin/python" "$IDF_ROOT/tools/idf.py" --version 2>/dev/null | tail -n 1 || true)"
     echo "ESP-IDF development environment${version:+: $version}"
-    echo "  project: $REPO_ROOT/esp32/can_dashboard"
+    echo "  project: $REPO_ROOT/esp32/wifi_can"
     echo "  build:   idf.py build"
     echo "  flash:   idf.py -p /dev/ttyACM0 flash"
 }

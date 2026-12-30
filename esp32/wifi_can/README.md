@@ -1,8 +1,8 @@
-# Trofeo WiFi / CAN debug (IBMU board, ESP32-S3)
+# myOBD WiFi / CAN gateway (IBMU board, ESP32-S3)
 
-This branch (`wifi-can-debug`) focuses on the IBMU_WIFI board's **WiFi and CAN**
-interfaces. It does not use the Trofeo display, USB host, or the original
-battery-monitor peripherals.
+This firmware is the OBD-II data source for **myOBD**. It runs on the IBMU_WIFI
+board, reads OBD-II from the vehicle CAN bus, and exposes the values over WiFi
+to the myOBD Android app (and any HTTP/TCP client).
 
 The firmware:
 
@@ -42,7 +42,7 @@ console remains available for logs.
 ```sh
 cd esp32/wifi_can
 ./idf.sh set-target esp32s3
-./idf.sh menuconfig       # Trofeo WiFi/CAN debug
+./idf.sh menuconfig       # myOBD WiFi/CAN gateway
 ./idf.sh build
 ./idf.sh -p /dev/ttyACM0 flash monitor
 ```
@@ -55,14 +55,14 @@ hold **BOOT**, press **RESET**, release **BOOT**, then connect the cable.
 
 ## WiFi modes
 
-Configure in `idf.py menuconfig` → **Trofeo WiFi/CAN debug**.
+Configure in `idf.py menuconfig` → **myOBD WiFi/CAN gateway**.
 
 ### AP mode (default)
 
 Defaults:
 
-- SSID: `Trofeo-CAN`
-- password: `trofeocan`
+- SSID: `myOBD`
+- password: `myobdpass`
 - board IP: `192.168.4.1`
 - channel: 1
 
@@ -119,7 +119,7 @@ nc 192.168.4.1 3333
 The server sends:
 
 ```text
-# Trofeo WiFi/CAN raw CAN debug
+# myOBD raw CAN debug
 # send ID#DATA, receive received frames
 ```
 
