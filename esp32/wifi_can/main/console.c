@@ -114,6 +114,58 @@ static int cmd_restart(int argc, char **argv) {
     return 0; /* not reached */
 }
 
+static void cmd_wifi_print(void) {
+    wifi_info_t wifi;
+    wifi_get_info(&wifi);
+    printf("WiFi : mode=%s ssid=%s ip=%s connected=%s\n",
+           wifi.mode, wifi.ssid, wifi.ip, wifi.connected ? "yes" : "no");
+    printf("       override=%s\n",
+           wifi_override_active() ? "yes (NVS, applied at boot)" : "no (sdkconfig defaults)");
+}
+
+static int cmd_wifi(int argc, char **argv) {
+    if (argc == 1 || (argc == 2 && strcmp(argv[1], "status") == 0)) {
+        cmd_wifi_print();
+        return 0;
+    }
+    if (argc == 2 && strcmp(argv[1], "clear") == 0) {
+        esp_err_t err = wifi_cfg_clear();
+        if (err != ESP_OK) {
+            printf("clear failed: %s\n", esp_err_to_name(err));
+            return 1;
+        }
+        printf("wifi config cleared (sdkconfig defaults), restarting to apply...\n");
+        fflush(stdout);
+        esp_restart();
+        return 0; /* not reached */
+    }
+    if (argc == 4 && (strcmp(argv[1], "sta") == 0 || strcmp(argv[1], "ap") == 0)) {
+        bool sta = strcmp(argv[1], "sta") == 0;
+        if (argv[2][0] == '\0') {
+            printf("ssid must not be empty\n");
+            return 1;
+        }
+        if (strlen(argv[2]) > 32 || strlen(argv[3]) > 64) {
+            printf("ssid must be <= 32 characters, password <= 64 characters\n");
+            return 1;
+        }
+        esp_err_t err = sta ? wifi_save_sta(argv[2], argv[3])
+                            : wifi_save_ap(argv[2], argv[3]);
+        if (err != ESP_OK) {
+            printf("save failed: %s\n", esp_err_to_name(err));
+            return 1;
+        }
+        printf("%s '%s' saved, restarting to apply...\n",
+               sta ? "STA" : "AP", argv[2]);
+        fflush(stdout);
+        esp_restart();
+        return 0; /* not reached */
+    }
+    printf("usage: wifi | wifi status | wifi sta <ssid> <password> | "
+           "wifi ap <ssid> <password> | wifi clear\n");
+    return 1;
+}
+
 static const esp_console_cmd_t s_commands[] = {
     {.command = "status",
      .help = "Show OBD, CAN, WiFi and MQTT status",
@@ -133,6 +185,11 @@ static const esp_console_cmd_t s_commands[] = {
     {.command = "restart",
      .help = "Restart the device",
      .func = cmd_restart},
+    {.command = "wifi",
+     .help = "WiFi config: wifi status | wifi sta <ssid> <password> | "
+             "wifi ap <ssid> <password> | wifi clear (restart to apply)",
+     .hint = "status | sta <ssid> <password> | ap <ssid> <password> | clear",
+     .func = cmd_wifi},
 };
 
 esp_err_t console_start(void) {

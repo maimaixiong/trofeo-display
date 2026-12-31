@@ -11,7 +11,19 @@ typedef struct {
     bool connected;
 } wifi_info_t;
 
-/* Start WiFi in the mode selected by Kconfig (AP by default). */
+/* Start WiFi in the mode selected by Kconfig (AP by default), unless the
+ * serial CLI saved an override in NVS (namespace "wifi"); see wifi_save_*. */
 esp_err_t wifi_start(void);
 
 void wifi_get_info(wifi_info_t *out);
+
+/* True when an NVS WiFi override was active at boot. */
+bool wifi_override_active(void);
+
+/* Save runtime WiFi overrides to NVS (applied on the next restart). These
+ * are additive: with nothing saved the sdkconfig values are used unchanged. */
+esp_err_t wifi_save_sta(const char *ssid, const char *password);
+esp_err_t wifi_save_ap(const char *ssid, const char *password);
+
+/* Erase the NVS wifi namespace so the sdkconfig defaults apply again. */
+esp_err_t wifi_cfg_clear(void);

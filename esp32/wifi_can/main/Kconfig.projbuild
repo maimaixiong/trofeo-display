@@ -63,7 +63,8 @@ config WIFI_CAN_OBD_POLL_MS
         default y
         help
             Interactive CLI over the ESP32-S3 USB serial port (/dev/ttyACM0):
-            status, send <can-frame>, mqtt status, can stats, restart. The REPL
+            status, send <can-frame>, mqtt status, can stats, wifi (runtime
+            WiFi config overrides stored in NVS), restart. The REPL
             runs in its own FreeRTOS task and never blocks boot; if console
             init fails the firmware continues without it. Disable this option
             to remove the CLI entirely.
