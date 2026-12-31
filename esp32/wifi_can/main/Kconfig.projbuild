@@ -58,4 +58,56 @@ config WIFI_CAN_OBD_POLL_MS
     range 0 10000
     default 200
 
+    comment "MQTT remote access (publish OBD/CAN, receive CAN commands)"
+
+    config WIFI_CAN_MQTT_ENABLED
+        bool "Enable MQTT remote access"
+        default n
+        help
+            Connect to an MQTT broker over the network (e.g. via a phone hotspot
+            in STA mode) and bridge OBD/CAN data. Topics follow
+            <base_topic>/<device_id>/{online,status,can/rx,can/tx}.
+
+    config WIFI_CAN_MQTT_BROKER
+        string "MQTT broker address"
+        depends on WIFI_CAN_MQTT_ENABLED
+        default ""
+
+    config WIFI_CAN_MQTT_PORT
+        int "MQTT broker port"
+        depends on WIFI_CAN_MQTT_ENABLED
+        range 1 65535
+        default 1883
+
+    config WIFI_CAN_MQTT_USERNAME
+        string "MQTT username"
+        depends on WIFI_CAN_MQTT_ENABLED
+        default ""
+
+    config WIFI_CAN_MQTT_PASSWORD
+        string "MQTT password (stored in sdkconfig, which is git-ignored)"
+        depends on WIFI_CAN_MQTT_ENABLED
+        default ""
+
+    config WIFI_CAN_MQTT_CLIENT_ID
+        string "MQTT client id (empty = use the station hostname)"
+        depends on WIFI_CAN_MQTT_ENABLED
+        default ""
+
+    config WIFI_CAN_MQTT_BASE_TOPIC
+        string "MQTT base topic"
+        depends on WIFI_CAN_MQTT_ENABLED
+        default "myobd"
+
+    config WIFI_CAN_MQTT_DEVICE_ID
+        string "MQTT device id (empty = use the station hostname)"
+        depends on WIFI_CAN_MQTT_ENABLED
+        default ""
+
+    config WIFI_CAN_MQTT_STATUS_INTERVAL_MS
+        int "OBD/CAN status publish interval in ms"
+        depends on WIFI_CAN_MQTT_ENABLED
+        range 200 60000
+        default 2000
+
 endmenu

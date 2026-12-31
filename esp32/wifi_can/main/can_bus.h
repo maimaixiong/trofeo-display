@@ -86,3 +86,17 @@ size_t can_bus_get_frames(uint32_t after_seq, can_frame_t *out, size_t max_frame
 /* can-utils syntax: 7DF#02010C0000000000, or 18DAF110#... for 29-bit IDs. */
 bool can_frame_parse(const char *text, can_frame_t *out, char *err, size_t err_size);
 void can_frame_format(const can_frame_t *frame, char *out, size_t out_size);
+
+/* Optional receive hook, invoked (from the CAN RX task) for every received
+ * frame. Used by the ISO-TP layer to reassemble multi-frame replies. Only a
+ * single hook may be installed; pass NULL to remove it. */
+typedef void (*can_bus_rx_hook_t)(const can_frame_t *frame);
+void can_bus_set_rx_hook(can_bus_rx_hook_t hook);
+
+/* Pause/resume the proactive OBD poller. ISO-TP transactions pause it so the
+ * bus is quiet while a multi-frame reply is being reassembled. */
+void can_bus_set_poll_paused(bool paused);
+
+/* Read the VIN via OBD service 09 PID 02 over ISO-TP. out must hold at least
+ * 18 bytes. Returns true and NUL-terminates the 17-character VIN on success. */
+bool can_bus_get_vin(char out[18], uint32_t timeout_ms);

@@ -1,5 +1,6 @@
 #include "can_bus.h"
 #include "board.h"
+#include "isotp.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -55,6 +56,17 @@ static volatile uint8_t s_query_pid;  /* expected PID for service 01, else 0xFF 
 static can_obd_reply_t s_query_reply;
 static volatile bool s_poll_paused;
 
+/* Optional receive hook for the ISO-TP layer. */
+static can_bus_rx_hook_t s_rx_hook;
+
+void can_bus_set_rx_hook(can_bus_rx_hook_t hook) {
+    s_rx_hook = hook;
+}
+
+void can_bus_set_poll_paused(bool paused) {
+    s_poll_paused = paused;
+}
+
 static esp_err_t enable_transceiver(void) {
     gpio_config_t io = {
         .pin_bit_mask = 1ULL << IBMU_CAN_STB_GPIO,
@@ -90,6 +102,10 @@ static void record_frame(const twai_message_t *msg) {
     }
     xSemaphoreGive(s_ring_lock);
     s_rx_frames++;
+
+    if (s_rx_hook != NULL) {
+        s_rx_hook(&frame);
+    }
 }
 
 /* Decode the four standard OBD-II PIDs this project cares about. */
@@ -579,4 +595,45 @@ void can_frame_format(const can_frame_t *frame, char *out, size_t out_size) {
         }
         n += written;
     }
+}
+
+bool can_bus_get_vin(char out[18], uint32_t timeout_ms) {
+    if (!s_initialized || out == NULL) {
+        return false;
+    }
+    out[0] = '\0';
+
+    /* OBD service 09 PID 02 (VIN). The request is a single OBD frame on
+     * 0x7DF; the 17-character VIN comes back as an ISO-TP multi-frame reply
+     * from 0x7E8: payload [0x49, 0x02, <count>, VIN ASCII x17]. */
+    const uint8_t request[] = {0x02u, 0x09u, 0x02u};
+    uint8_t payload[ISOTP_RX_BUF];
+    size_t payload_len = 0;
+
+    can_bus_set_poll_paused(true); /* keep the bus quiet while reassembling */
+    esp_err_t err = isotp_request(request, sizeof(request), 0x49u,
+                                  payload, &payload_len, timeout_ms);
+    can_bus_set_poll_paused(false);
+
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "VIN request failed: %s", esp_err_to_name(err));
+        return false;
+    }
+    if (payload_len == 0u) {
+        return false;
+    }
+    if (payload[0] == 0x7Fu) { /* negative response */
+        ESP_LOGW(TAG, "VIN request answered negatively (NRC 0x%02X)",
+                 payload_len >= 3u ? payload[2] : 0u);
+        return false;
+    }
+    if (payload[0] != 0x49u || payload[1] != 0x02u || payload_len < 3u + 17u) {
+        ESP_LOGW(TAG, "unexpected VIN reply (%u bytes)", (unsigned)payload_len);
+        return false;
+    }
+
+    memcpy(out, &payload[3], 17);
+    out[17] = '\0';
+    ESP_LOGI(TAG, "VIN read: %s", out);
+    return true;
 }

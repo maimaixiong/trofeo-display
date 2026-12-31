@@ -1,6 +1,8 @@
 #include <string.h>
 
 #include "can_bus.h"
+#include "isotp.h"
+#include "mqtt.h"
 #include "web.h"
 #include "wifi.h"
 
@@ -28,6 +30,10 @@ void app_main(void) {
     err = can_bus_init();
     if (err == ESP_OK) {
         can_bus_start();
+        err = isotp_init();
+        if (err != ESP_OK) {
+            ESP_LOGE(TAG, "ISO-TP init failed: %s", esp_err_to_name(err));
+        }
     } else {
         ESP_LOGE(TAG, "CAN init failed: %s", esp_err_to_name(err));
     }
@@ -40,6 +46,11 @@ void app_main(void) {
     err = web_start();
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "web server start failed: %s", esp_err_to_name(err));
+    }
+
+    err = mqtt_start();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "MQTT start failed: %s", esp_err_to_name(err));
     }
 
     for (;;) {

@@ -1,6 +1,7 @@
 #include "web.h"
 
 #include "can_bus.h"
+#include "uds.h"
 #include "wifi.h"
 
 #include <errno.h>
@@ -384,6 +385,113 @@ static esp_err_t api_readiness_get(httpd_req_t *req) {
     return send_json(req, "200 OK", buf);
 }
 
+/* ---- VIN (OBD service 09) and UDS endpoints ---------------------------- */
+
+static esp_err_t api_vin_get(httpd_req_t *req) {
+    char vin[18];
+    if (!can_bus_get_vin(vin, 2500)) {
+        return send_json(req, "504 Gateway Timeout",
+                         "{\"ok\":false,\"error\":\"no VIN reply "
+                         "(timeout or negative response)\"}");
+    }
+    char escaped[40];
+    json_escape(vin, escaped, sizeof(escaped));
+    char buf[128];
+    snprintf(buf, sizeof(buf), "{\"ok\":true,\"vin\":\"%s\"}", escaped);
+    return send_json(req, "200 OK", buf);
+}
+
+static esp_err_t api_uds_did_get(httpd_req_t *req) {
+    char query[64];
+    uint32_t did = 0;
+    bool have_did = false;
+    if (httpd_req_get_url_query_len(req) > 0 &&
+        httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK) {
+        char value[8];
+        if (httpd_query_key_value(query, "did", value, sizeof(value)) == ESP_OK) {
+            did = (uint32_t)strtoul(value, NULL, 16);
+            have_did = did <= 0xFFFFu;
+        }
+    }
+    if (!have_did) {
+        return send_json(req, "400 Bad Request",
+                         "{\"ok\":false,\"error\":\"missing or invalid did "
+                         "(hex, e.g. did=F190)\"}");
+    }
+
+    uds_result_t resp;
+    esp_err_t err = uds_read_data_by_identifier((uint16_t)did, &resp, 2000);
+    if (err == ESP_ERR_TIMEOUT) {
+        return send_json(req, "504 Gateway Timeout",
+                         "{\"ok\":false,\"error\":\"no UDS reply (timeout)\"}");
+    }
+    if (err != ESP_OK) {
+        return send_json(req, "502 Bad Gateway",
+                         "{\"ok\":false,\"error\":\"UDS exchange failed\"}");
+    }
+    if (!resp.positive) {
+        char buf[96];
+        snprintf(buf, sizeof(buf),
+                 "{\"ok\":false,\"error\":\"negative response 0x%02X\"}",
+                 resp.neg_code);
+        return send_json(req, "200 OK", buf);
+    }
+
+    char hex[UDS_MAX_RESPONSE * 3u + 1u];
+    bytes_to_hex(resp.data, (uint8_t)resp.data_len, hex, sizeof(hex));
+    char buf[UDS_MAX_RESPONSE * 3u + 160u];
+    if (did == 0xF190u && resp.data_len == 17u) {
+        /* F190 is the VIN; surface it as ASCII as well as raw hex. */
+        char vin[18];
+        memcpy(vin, resp.data, 17);
+        vin[17] = '\0';
+        char escaped[40];
+        json_escape(vin, escaped, sizeof(escaped));
+        snprintf(buf, sizeof(buf),
+                 "{\"ok\":true,\"did\":\"%04X\",\"vin\":\"%s\",\"data\":\"%s\"}",
+                 (unsigned)did, escaped, hex);
+    } else {
+        snprintf(buf, sizeof(buf),
+                 "{\"ok\":true,\"did\":\"%04X\",\"data\":\"%s\"}",
+                 (unsigned)did, hex);
+    }
+    return send_json(req, "200 OK", buf);
+}
+
+static esp_err_t api_uds_security_post(httpd_req_t *req) {
+    uint8_t level = 0x01u; /* requestSeed sub-function (odd) */
+    char query[64];
+    if (httpd_req_get_url_query_len(req) > 0 &&
+        httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK) {
+        char value[8];
+        if (httpd_query_key_value(query, "level", value, sizeof(value)) == ESP_OK) {
+            uint32_t parsed = (uint32_t)strtoul(value, NULL, 16);
+            if (parsed >= 1u && parsed <= 0x7Eu) {
+                level = (uint8_t)parsed;
+            }
+        }
+    }
+
+    uds_result_t resp;
+    esp_err_t err = uds_security_access(level, &resp, 2500);
+    if (err == ESP_ERR_TIMEOUT) {
+        return send_json(req, "504 Gateway Timeout",
+                         "{\"ok\":false,\"error\":\"no UDS reply (timeout)\"}");
+    }
+    if (err != ESP_OK) {
+        return send_json(req, "502 Bad Gateway",
+                         "{\"ok\":false,\"error\":\"UDS exchange failed\"}");
+    }
+    if (!resp.positive) {
+        char buf[96];
+        snprintf(buf, sizeof(buf),
+                 "{\"ok\":false,\"error\":\"negative response 0x%02X\"}",
+                 resp.neg_code);
+        return send_json(req, "200 OK", buf);
+    }
+    return send_json(req, "200 OK", "{\"ok\":true,\"unlocked\":true}");
+}
+
 static bool tcp_send_all(int sock, const void *data, size_t len) {
     const uint8_t *p = data;
     while (len > 0) {
@@ -550,6 +658,9 @@ esp_err_t web_start(void) {
         {.uri = "/api/dtc", .method = HTTP_GET, .handler = api_dtc_get, .user_ctx = NULL},
         {.uri = "/api/dtc/clear", .method = HTTP_POST, .handler = api_dtc_clear_post, .user_ctx = NULL},
         {.uri = "/api/readiness", .method = HTTP_GET, .handler = api_readiness_get, .user_ctx = NULL},
+        {.uri = "/api/vin", .method = HTTP_GET, .handler = api_vin_get, .user_ctx = NULL},
+        {.uri = "/api/uds/did", .method = HTTP_GET, .handler = api_uds_did_get, .user_ctx = NULL},
+        {.uri = "/api/uds/security", .method = HTTP_POST, .handler = api_uds_security_post, .user_ctx = NULL},
     };
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); ++i) {
         err = httpd_register_uri_handler(server, &uris[i]);
