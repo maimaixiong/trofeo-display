@@ -77,3 +77,27 @@ data class CanFrameSpec(
     override fun hashCode(): Int = 31 * (31 * (31 * id.hashCode() + ext.hashCode()) +
         rtr.hashCode()) + data.contentHashCode()
 }
+
+/** Response of `GET /api/obd?pid=NN`: one on-demand PID query. */
+data class ObdPidValue(
+    /** Echoed PID identifier, e.g. `0x0C`. */
+    val pid: String,
+    /** Decoded value, or null when the PID could not be decoded. */
+    val value: Float?,
+    /** Unit reported by the gateway, empty when not decoded. */
+    val unit: String,
+    /** Response payload as space-separated hex bytes, e.g. `18 74 00 00 00`. */
+    val raw: String,
+)
+
+/** Response of `GET /api/dtc`: stored trouble codes. */
+data class DtcReport(
+    val count: Int,
+    val dtcs: List<String>,
+)
+
+/** Response of `GET /api/readiness`: emissions monitor status. */
+data class ReadinessReport(
+    /** Monitor bitmap as space-separated hex bytes, e.g. `81 00 00 00`. */
+    val monitors: String,
+)

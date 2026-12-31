@@ -45,6 +45,16 @@ static volatile uint32_t s_tx_frames;
 static volatile uint32_t s_tx_errors;
 static volatile uint32_t s_tx_drops;
 
+/* On-demand OBD query state. Only one query runs at a time and the proactive
+ * poller is paused while one is in flight, so a reply is unambiguous. */
+static SemaphoreHandle_t s_query_lock;
+static SemaphoreHandle_t s_query_done;
+static volatile bool s_query_active;
+static volatile uint8_t s_query_mode; /* expected reply mode = service + 0x40 */
+static volatile uint8_t s_query_pid;  /* expected PID for service 01, else 0xFF */
+static can_obd_reply_t s_query_reply;
+static volatile bool s_poll_paused;
+
 static esp_err_t enable_transceiver(void) {
     gpio_config_t io = {
         .pin_bit_mask = 1ULL << IBMU_CAN_STB_GPIO,
@@ -142,6 +152,49 @@ static void decode_obd(const twai_message_t *msg) {
     xSemaphoreGive(s_obd_lock);
 }
 
+/* Fulfil a pending on-demand OBD query when its reply frame arrives. */
+static void obd_match_query(const twai_message_t *msg) {
+    if (!s_query_active || s_query_done == NULL) {
+        return;
+    }
+    if (msg->extd || msg->rtr || msg->data_length_code < 2u) {
+        return;
+    }
+    if (msg->identifier < OBD_FIRST_REPLY_ID || msg->identifier > OBD_LAST_REPLY_ID) {
+        return;
+    }
+    uint8_t mode = msg->data[1];
+    if (mode == 0x7Fu) { /* negative response: 7F <service> <code> */
+        s_query_reply.received = true;
+        s_query_reply.positive = false;
+        s_query_reply.mode = 0x7F;
+        s_query_reply.neg_code = msg->data_length_code >= 4u ? msg->data[3] : 0u;
+        s_query_active = false;
+        xSemaphoreGive(s_query_done);
+        return;
+    }
+    if (mode != s_query_mode) {
+        return;
+    }
+    if (s_query_pid != 0xFFu && msg->data_length_code >= 3u && msg->data[2] != s_query_pid) {
+        return; /* a different PID's reply; keep waiting */
+    }
+    s_query_reply.received = true;
+    s_query_reply.positive = true;
+    s_query_reply.mode = mode;
+    s_query_reply.b2 = msg->data_length_code >= 3u ? msg->data[2] : 0u;
+    uint8_t copy = msg->data_length_code >= 3u ? (uint8_t)(msg->data_length_code - 3u) : 0u;
+    if (copy > 5u) {
+        copy = 5u;
+    }
+    for (uint8_t i = 0; i < copy; ++i) {
+        s_query_reply.data[i] = msg->data[3u + i];
+    }
+    s_query_reply.data_len = copy;
+    s_query_active = false;
+    xSemaphoreGive(s_query_done);
+}
+
 static void can_rx_task(void *arg) {
     (void)arg;
     for (;;) {
@@ -151,6 +204,7 @@ static void can_rx_task(void *arg) {
         }
         record_frame(&msg);
         decode_obd(&msg);
+        obd_match_query(&msg);
     }
 }
 
@@ -203,6 +257,10 @@ static void can_obd_poll_task(void *arg) {
 
     for (;;) {
         for (size_t i = 0; i < sizeof(pids); ++i) {
+            if (s_poll_paused) { /* an on-demand query owns the bus right now */
+                vTaskDelay(pdMS_TO_TICKS(gap_ms));
+                continue;
+            }
             can_frame_t request = {0};
             request.id = OBD_REQUEST_ID;
             request.dlc = 8u;
@@ -225,7 +283,10 @@ esp_err_t can_bus_init(void) {
     s_tx_queue = xQueueCreate(CAN_BUS_TX_QUEUE_LEN, sizeof(can_frame_t));
     s_ring_lock = xSemaphoreCreateMutex();
     s_obd_lock = xSemaphoreCreateMutex();
-    if (s_tx_queue == NULL || s_ring_lock == NULL || s_obd_lock == NULL) {
+    s_query_lock = xSemaphoreCreateMutex();
+    s_query_done = xSemaphoreCreateBinary();
+    if (s_tx_queue == NULL || s_ring_lock == NULL || s_obd_lock == NULL ||
+        s_query_lock == NULL || s_query_done == NULL) {
         ESP_LOGE(TAG, "failed to allocate CAN queues/locks");
         return ESP_ERR_NO_MEM;
     }
@@ -333,6 +394,50 @@ void can_bus_get_status(can_bus_status_t *out) {
     out->obd_responses = s_obd_responses;
     out->obd_seen = s_obd_seen;
     out->tx_queued = s_tx_queue != NULL ? (uint32_t)uxQueueMessagesWaiting(s_tx_queue) : 0u;
+}
+
+bool can_bus_obd_query(uint8_t service, uint8_t pid, can_obd_reply_t *out, uint32_t timeout_ms) {
+    if (!s_initialized || out == NULL || s_query_lock == NULL || s_query_done == NULL) {
+        return false;
+    }
+    if (xSemaphoreTake(s_query_lock, pdMS_TO_TICKS(250)) != pdTRUE) {
+        return false; /* another on-demand query is already running */
+    }
+    memset(out, 0, sizeof(*out));
+    while (xSemaphoreTake(s_query_done, 0) == pdTRUE) { /* drop any stale signal */ }
+
+    s_query_reply.received = false;
+    s_query_reply.positive = false;
+    s_query_mode = (uint8_t)(service + 0x40u);
+    s_query_pid = (service == 0x01u || service == 0x09u) ? pid : 0xFFu;
+    s_poll_paused = true;
+    s_query_active = true;
+
+    can_frame_t request = {0};
+    request.id = OBD_REQUEST_ID;
+    request.dlc = 8u;
+    request.data[0] = 0x02u; /* count byte: mode (+ PID) follow, matches the poller */
+    request.data[1] = service;
+    if (service == 0x01u || service == 0x09u) {
+        request.data[2] = pid;
+    }
+    bool sent = can_bus_send(&request);
+    if (sent) {
+        s_obd_requests++;
+    }
+
+    bool got = false;
+    if (sent) {
+        got = (xSemaphoreTake(s_query_done, pdMS_TO_TICKS(timeout_ms)) == pdTRUE);
+    }
+    s_query_active = false;
+    s_poll_paused = false;
+
+    if (got) {
+        *out = s_query_reply;
+    }
+    xSemaphoreGive(s_query_lock);
+    return sent && got && out->received;
 }
 
 uint32_t can_bus_latest_seq(void) {

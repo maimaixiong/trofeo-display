@@ -230,6 +230,160 @@ static esp_err_t api_send_post(httpd_req_t *req) {
     return send_json(req, "200 OK", response);
 }
 
+/* ---- on-demand OBD endpoints ------------------------------------------- */
+
+static void bytes_to_hex(const uint8_t *data, uint8_t len, char *out, size_t cap) {
+    size_t j = 0;
+    if (cap == 0) {
+        return;
+    }
+    out[0] = '\0';
+    for (uint8_t i = 0; i < len && j + 3u < cap; ++i) {
+        j += (size_t)snprintf(out + j, cap - j, "%s%02X", i ? " " : "", data[i]);
+    }
+}
+
+/* Decode the common service-01 PIDs. Returns true and fills value/unit when the
+ * PID is recognised; otherwise the caller reports the raw bytes only. */
+static bool decode_pid(uint8_t pid, const uint8_t *d, uint8_t len, float *value, const char **unit) {
+    if (d == NULL || len == 0) {
+        return false;
+    }
+    uint16_t ab = len >= 2 ? (uint16_t)(((uint16_t)d[0] << 8) | d[1]) : d[0];
+    switch (pid) {
+        case 0x04: *value = d[0] * 100.0f / 255.0f; *unit = "%";     return true; /* engine load */
+        case 0x05: *value = (float)d[0] - 40.0f;    *unit = "C";     return true; /* coolant temp */
+        case 0x0C: *value = ab / 4.0f;              *unit = "rpm";   return true;
+        case 0x0D: *value = (float)d[0];            *unit = "km/h";  return true;
+        case 0x0F: *value = (float)d[0] - 40.0f;    *unit = "C";     return true; /* intake temp */
+        case 0x10: *value = ab / 100.0f;            *unit = "g/s";   return true; /* MAF */
+        case 0x11: *value = d[0] * 100.0f / 255.0f; *unit = "%";     return true; /* throttle */
+        case 0x2F: *value = d[0] * 100.0f / 255.0f; *unit = "%";     return true; /* fuel level */
+        case 0x31: *value = (float)ab;              *unit = "km";    return true; /* distance w/ MIL on */
+        case 0x42: *value = ab / 1000.0f;           *unit = "V";     return true; /* control module V */
+        case 0x5E: *value = ab / 20.0f;             *unit = "L/h";   return true; /* engine fuel rate */
+        default:   return false;
+    }
+}
+
+static esp_err_t api_obd_get(httpd_req_t *req) {
+    char query[64];
+    uint32_t pid = 0;
+    bool have_pid = false;
+    if (httpd_req_get_url_query_len(req) > 0 &&
+        httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK) {
+        char value[8];
+        if (httpd_query_key_value(query, "pid", value, sizeof(value)) == ESP_OK) {
+            pid = (uint32_t)strtoul(value, NULL, 16);
+            have_pid = pid <= 0xFFu;
+        }
+    }
+    if (!have_pid) {
+        return send_json(req, "400 Bad Request",
+                         "{\"ok\":false,\"error\":\"missing or invalid pid (hex, e.g. pid=0C)\"}");
+    }
+    can_obd_reply_t reply;
+    if (!can_bus_obd_query(0x01, (uint8_t)pid, &reply, 600)) {
+        return send_json(req, "504 Gateway Timeout",
+                         "{\"ok\":false,\"error\":\"no OBD reply (timeout)\"}");
+    }
+    if (!reply.positive) {
+        return send_json(req, "200 OK",
+                         "{\"ok\":false,\"error\":\"vehicle returned a negative response\"}");
+    }
+    float value = 0.0f;
+    const char *unit = "";
+    bool decoded = decode_pid((uint8_t)pid, reply.data, reply.data_len, &value, &unit);
+    char raw[40];
+    bytes_to_hex(reply.data, reply.data_len, raw, sizeof(raw));
+    char buf[256];
+    if (decoded) {
+        snprintf(buf, sizeof(buf),
+                 "{\"ok\":true,\"pid\":\"0x%02X\",\"value\":%.2f,\"unit\":\"%s\",\"raw\":\"%s\"}",
+                 (unsigned)pid, (double)value, unit, raw);
+    } else {
+        snprintf(buf, sizeof(buf),
+                 "{\"ok\":true,\"pid\":\"0x%02X\",\"value\":null,\"raw\":\"%s\"}",
+                 (unsigned)pid, raw);
+    }
+    return send_json(req, "200 OK", buf);
+}
+
+/* Format one 2-byte DTC as e.g. P0171 (letter from the top 2 bits, 4 hex digits). */
+static void format_dtc(uint8_t hi, uint8_t lo, char *out, size_t cap) {
+    static const char letters[] = "PCBU";
+    snprintf(out, cap, "%c%1X%1X%1X%1X",
+             letters[(hi >> 6) & 0x03u],
+             (hi >> 4) & 0x03u, hi & 0x0Fu, (lo >> 4) & 0x0Fu, lo & 0x0Fu);
+}
+
+static esp_err_t api_dtc_get(httpd_req_t *req) {
+    can_obd_reply_t reply;
+    if (!can_bus_obd_query(0x03, 0, &reply, 900)) {
+        return send_json(req, "504 Gateway Timeout",
+                         "{\"ok\":false,\"error\":\"no OBD reply (timeout)\"}");
+    }
+    if (!reply.positive) {
+        return send_json(req, "200 OK",
+                         "{\"ok\":false,\"error\":\"vehicle returned a negative response\"}");
+    }
+    uint8_t count = reply.b2;              /* number-of-DTCs byte from the reply */
+    if (count > 8u) {
+        count = 8u;
+    }
+    char buf[512];
+    size_t off = 0;
+    bool ok = append_format(buf, sizeof(buf), &off, "{\"ok\":true,\"count\":%u,\"dtcs\":[",
+                            (unsigned)count);
+    for (uint8_t i = 0; ok && i < count; ++i) {
+        uint8_t hi = (2u * i < reply.data_len) ? reply.data[2u * i] : 0u;
+        uint8_t lo = (2u * i + 1u < reply.data_len) ? reply.data[2u * i + 1u] : 0u;
+        char code[8];
+        format_dtc(hi, lo, code, sizeof(code));
+        ok = append_format(buf, sizeof(buf), &off, "%s\"%s\"", i ? "," : "", code);
+    }
+    if (ok) {
+        append_format(buf, sizeof(buf), &off, "]}");
+    } else {
+        off = 0;
+        snprintf(buf, sizeof(buf), "{\"ok\":false,\"error\":\"dtc list too large\"}");
+    }
+    return send_json(req, "200 OK", buf);
+}
+
+static esp_err_t api_dtc_clear_post(httpd_req_t *req) {
+    (void)req;
+    can_obd_reply_t reply;
+    if (!can_bus_obd_query(0x04, 0, &reply, 900)) {
+        return send_json(req, "504 Gateway Timeout",
+                         "{\"ok\":false,\"error\":\"no OBD reply (timeout)\"}");
+    }
+    if (!reply.positive) {
+        return send_json(req, "200 OK",
+                         "{\"ok\":false,\"error\":\"vehicle returned a negative response\"}");
+    }
+    return send_json(req, "200 OK", "{\"ok\":true,\"cleared\":true}");
+}
+
+static esp_err_t api_readiness_get(httpd_req_t *req) {
+    can_obd_reply_t reply;
+    if (!can_bus_obd_query(0x01, 0x01, &reply, 700)) {
+        return send_json(req, "504 Gateway Timeout",
+                         "{\"ok\":false,\"error\":\"no OBD reply (timeout)\"}");
+    }
+    if (!reply.positive) {
+        return send_json(req, "200 OK",
+                         "{\"ok\":false,\"error\":\"vehicle returned a negative response\"}");
+    }
+    /* reply.data[0..3] is the 4-byte monitor-status bitmap; report it raw. */
+    uint8_t n = reply.data_len > 4u ? 4u : reply.data_len;
+    char hex[16];
+    bytes_to_hex(reply.data, n, hex, sizeof(hex));
+    char buf[128];
+    snprintf(buf, sizeof(buf), "{\"ok\":true,\"monitors\":\"%s\"}", hex);
+    return send_json(req, "200 OK", buf);
+}
+
 static bool tcp_send_all(int sock, const void *data, size_t len) {
     const uint8_t *p = data;
     while (len > 0) {
@@ -392,6 +546,10 @@ esp_err_t web_start(void) {
         {.uri = "/api/status", .method = HTTP_GET, .handler = api_status_get, .user_ctx = NULL},
         {.uri = "/api/frames", .method = HTTP_GET, .handler = api_frames_get, .user_ctx = NULL},
         {.uri = "/api/send", .method = HTTP_POST, .handler = api_send_post, .user_ctx = NULL},
+        {.uri = "/api/obd", .method = HTTP_GET, .handler = api_obd_get, .user_ctx = NULL},
+        {.uri = "/api/dtc", .method = HTTP_GET, .handler = api_dtc_get, .user_ctx = NULL},
+        {.uri = "/api/dtc/clear", .method = HTTP_POST, .handler = api_dtc_clear_post, .user_ctx = NULL},
+        {.uri = "/api/readiness", .method = HTTP_GET, .handler = api_readiness_get, .user_ctx = NULL},
     };
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); ++i) {
         err = httpd_register_uri_handler(server, &uris[i]);

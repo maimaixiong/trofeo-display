@@ -3,6 +3,7 @@ package com.myobd.vm
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.myobd.data.ConnectionState
+import com.myobd.data.DiagState
 import com.myobd.data.MyObdRepository
 import com.myobd.model.AppStatus
 import com.myobd.model.CanFrame
@@ -23,6 +24,7 @@ class MainViewModel : ViewModel() {
     val connectionState: StateFlow<ConnectionState> = repository.connectionState
     val status: StateFlow<AppStatus?> = repository.status
     val frames: StateFlow<List<CanFrame>> = repository.frames
+    val diag: StateFlow<DiagState> = repository.diag
 
     /** Transient feedback (send results) shown as a snack message. */
     private val _message = MutableStateFlow<String?>(null)
@@ -51,6 +53,24 @@ class MainViewModel : ViewModel() {
                 is SendResult.Failure -> "Send failed: ${result.error}"
             }
         }
+    }
+
+    // ---- Diag screen ----------------------------------------------------------
+
+    fun readDtc() {
+        viewModelScope.launch { repository.readDtc() }
+    }
+
+    fun clearDtc() {
+        viewModelScope.launch { repository.clearDtc() }
+    }
+
+    fun readReadiness() {
+        viewModelScope.launch { repository.readReadiness() }
+    }
+
+    fun refreshLivePids() {
+        viewModelScope.launch { repository.refreshLivePids() }
     }
 
     fun clearFrames() {

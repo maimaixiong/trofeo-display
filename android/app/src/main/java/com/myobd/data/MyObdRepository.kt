@@ -2,8 +2,10 @@ package com.myobd.data
 
 import com.myobd.model.AppStatus
 import com.myobd.model.CanFrame
+import com.myobd.model.ObdPidValue
 import com.myobd.net.CanGatewayClient
 import com.myobd.net.SendResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -21,6 +23,21 @@ sealed interface ConnectionState {
     data class Error(val message: String) : ConnectionState
 }
 
+/** On-demand diagnostic state shown on the Diag screen. */
+data class DiagState(
+    val busy: Boolean = false,
+    /** Trouble codes from the last read; null until the first read. */
+    val dtcs: List<String>? = null,
+    /** Emissions monitor bitmap from the last read; null until the first read. */
+    val monitors: String? = null,
+    /** Latest extra-PID values, keyed by PID text (e.g. `04`). */
+    val livePids: Map<String, ObdPidValue> = emptyMap(),
+    /** Last outcome or error message, shown on the Diag screen. */
+    val message: String? = null,
+    /** Whether [message] describes a failure rather than an outcome. */
+    val messageIsError: Boolean = false,
+)
+
 /**
  * Owns the active OBD gateway connection and the client that talks to it.
  *
@@ -34,6 +51,9 @@ class MyObdRepository(private val scope: CoroutineScope) {
         const val DEFAULT_CAN_HTTP_PORT = 80
         const val MAX_FRAME_HISTORY = 250
         private const val POLL_INTERVAL_MS = 500L
+
+        /** Extra PIDs queried on demand from the Diag screen. */
+        val EXTRA_DIAG_PIDS = listOf("04", "11", "0F", "2F")
     }
 
     private val _connectionState = MutableStateFlow<ConnectionState>(ConnectionState.Disconnected)
@@ -44,6 +64,9 @@ class MyObdRepository(private val scope: CoroutineScope) {
 
     private val _frames = MutableStateFlow<List<CanFrame>>(emptyList())
     val frames: StateFlow<List<CanFrame>> = _frames.asStateFlow()
+
+    private val _diag = MutableStateFlow(DiagState())
+    val diag: StateFlow<DiagState> = _diag.asStateFlow()
 
     private var canClient: CanGatewayClient? = null
     private var pollingJob: Job? = null
@@ -69,6 +92,7 @@ class MyObdRepository(private val scope: CoroutineScope) {
         _connectionState.value = ConnectionState.Connecting
         _status.value = null
         _frames.value = emptyList()
+        _diag.value = DiagState()
         lastSeq = 0
 
         return try {
@@ -93,6 +117,7 @@ class MyObdRepository(private val scope: CoroutineScope) {
         closeClients()
         _status.value = null
         _frames.value = emptyList()
+        _diag.value = DiagState()
         lastSeq = 0
         _connectionState.value = ConnectionState.Disconnected
     }
@@ -135,6 +160,71 @@ class MyObdRepository(private val scope: CoroutineScope) {
     suspend fun sendFrame(canUtils: String): SendResult {
         val client = canClient ?: return SendResult.Failure("not connected to the OBD gateway")
         return client.sendFrame(canUtils)
+    }
+
+    // ---- Diag screen on-demand queries ---------------------------------------
+
+    suspend fun readDtc() {
+        val client = canClient ?: return setDiagMessage("not connected to the OBD gateway", isError = true)
+        _diag.value = _diag.value.copy(busy = true, message = null, messageIsError = false)
+        try {
+            val report = client.fetchDtc()
+            _diag.value = _diag.value.copy(dtcs = report.dtcs, busy = false)
+        } catch (e: Exception) {
+            setDiagMessage(e.message ?: "could not read trouble codes", isError = true)
+        }
+    }
+
+    suspend fun clearDtc() {
+        val client = canClient ?: return setDiagMessage("not connected to the OBD gateway", isError = true)
+        _diag.value = _diag.value.copy(busy = true, message = null, messageIsError = false)
+        try {
+            client.clearDtc()
+            _diag.value = _diag.value.copy(
+                busy = false,
+                dtcs = emptyList(),
+                message = "Trouble codes cleared",
+                messageIsError = false,
+            )
+        } catch (e: Exception) {
+            setDiagMessage(e.message ?: "could not clear trouble codes", isError = true)
+        }
+    }
+
+    suspend fun readReadiness() {
+        val client = canClient ?: return setDiagMessage("not connected to the OBD gateway", isError = true)
+        _diag.value = _diag.value.copy(busy = true, message = null, messageIsError = false)
+        try {
+            val report = client.fetchReadiness()
+            _diag.value = _diag.value.copy(monitors = report.monitors, busy = false)
+        } catch (e: Exception) {
+            setDiagMessage(e.message ?: "could not read emissions readiness", isError = true)
+        }
+    }
+
+    /** Queries all [EXTRA_DIAG_PIDS]; keeps the values that succeeded and reports the first error. */
+    suspend fun refreshLivePids() {
+        val client = canClient ?: return setDiagMessage("not connected to the OBD gateway", isError = true)
+        _diag.value = _diag.value.copy(busy = true, message = null, messageIsError = false)
+        val results = LinkedHashMap<String, ObdPidValue>()
+        var firstError: String? = null
+        for (pid in EXTRA_DIAG_PIDS) {
+            try {
+                results[pid] = client.fetchObdPid(pid)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (firstError == null) firstError = e.message ?: "PID $pid query failed"
+            }
+        }
+        _diag.value = _diag.value.copy(livePids = results, busy = false)
+        if (firstError != null) {
+            setDiagMessage(firstError, isError = true)
+        }
+    }
+
+    private fun setDiagMessage(message: String, isError: Boolean) {
+        _diag.value = _diag.value.copy(busy = false, message = message, messageIsError = isError)
     }
 
     fun clearFrames() {

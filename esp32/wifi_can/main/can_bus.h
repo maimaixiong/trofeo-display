@@ -59,6 +59,24 @@ bool can_bus_send(const can_frame_t *frame);
 void can_bus_get_obd(can_obd_values_t *out);
 void can_bus_get_status(can_bus_status_t *out);
 
+/* Result of one on-demand OBD request/reply exchange. The proactive poller is
+ * paused while a query is in flight so the reply is unambiguous. */
+typedef struct {
+    bool received;   /* a reply frame arrived before the timeout */
+    bool positive;   /* positive response; false = negative (0x7F) or no reply */
+    uint8_t mode;    /* reply mode byte: 0x41 (svc01) / 0x43 (svc03) / 0x44 (svc04) */
+    uint8_t b2;      /* reply byte 2: PID (svc 01) or DTC count (svc 03) */
+    uint8_t data[5]; /* reply bytes 3..7 */
+    uint8_t data_len;
+    uint8_t neg_code; /* negative response code when received && !positive */
+} can_obd_reply_t;
+
+/* Send one on-demand OBD request and wait up to timeout_ms for the reply.
+ * service: 0x01 current data (pid required), 0x03 stored DTC, 0x04 clear DTC.
+ * pid: the PID for service 0x01; ignored (pass 0) for 0x03/0x04.
+ * Returns false when no reply arrived in time; out->received tells you more. */
+bool can_bus_obd_query(uint8_t service, uint8_t pid, can_obd_reply_t *out, uint32_t timeout_ms);
+
 /* Latest received sequence number; 0 when nothing has been received. */
 uint32_t can_bus_latest_seq(void);
 

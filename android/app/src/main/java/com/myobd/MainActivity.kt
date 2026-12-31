@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.List
@@ -36,6 +37,7 @@ import com.myobd.data.ConnectionState
 import com.myobd.ui.ConnectionScreen
 import com.myobd.ui.can.CanDashboardScreen
 import com.myobd.ui.can.CanLogScreen
+import com.myobd.ui.can.DiagScreen
 import com.myobd.ui.can.SendFrameScreen
 import com.myobd.ui.theme.MyObdTheme
 import com.myobd.vm.MainViewModel
@@ -85,6 +87,7 @@ class MainActivity : ComponentActivity() {
 private fun CanConnectedContent(viewModel: MainViewModel) {
     val status by viewModel.status.collectAsStateWithLifecycle()
     val frames by viewModel.frames.collectAsStateWithLifecycle()
+    val diag by viewModel.diag.collectAsStateWithLifecycle()
     var selectedTab by remember { mutableIntStateOf(0) }
 
     Scaffold(
@@ -118,6 +121,12 @@ private fun CanConnectedContent(viewModel: MainViewModel) {
                     icon = { Icon(Icons.Filled.Send, contentDescription = null) },
                     label = { Text("Send") },
                 )
+                NavigationBarItem(
+                    selected = selectedTab == 3,
+                    onClick = { selectedTab = 3 },
+                    icon = { Icon(Icons.Filled.Build, contentDescription = null) },
+                    label = { Text("Diag") },
+                )
             }
         },
     ) { padding ->
@@ -125,7 +134,14 @@ private fun CanConnectedContent(viewModel: MainViewModel) {
             when (selectedTab) {
                 0 -> CanDashboardScreen(status = status)
                 1 -> CanLogScreen(frames = frames, onClear = { viewModel.clearFrames() })
-                else -> SendFrameScreen(onSend = { viewModel.sendFrame(it) })
+                2 -> SendFrameScreen(onSend = { viewModel.sendFrame(it) })
+                else -> DiagScreen(
+                    diag = diag,
+                    onReadDtc = { viewModel.readDtc() },
+                    onClearDtc = { viewModel.clearDtc() },
+                    onReadReadiness = { viewModel.readReadiness() },
+                    onRefreshPids = { viewModel.refreshLivePids() },
+                )
             }
         }
     }

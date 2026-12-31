@@ -2,6 +2,9 @@ package com.myobd.net
 
 import com.myobd.model.AppStatus
 import com.myobd.model.CanFrame
+import com.myobd.model.DtcReport
+import com.myobd.model.ObdPidValue
+import com.myobd.model.ReadinessReport
 import com.myobd.model.StatusParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -19,7 +22,9 @@ sealed class SendResult {
 }
 
 /**
- * HTTP client for the wifi_can gateway: `/api/status`, `/api/frames`, `/api/send`.
+ * HTTP client for the wifi_can gateway: `/api/status`, `/api/frames`, `/api/send`
+ * and the on-demand OBD diagnostic endpoints (`/api/obd`, `/api/dtc`,
+ * `/api/dtc/clear`, `/api/readiness`).
  *
  * All calls are blocking OkHttp requests wrapped in [withContext] so they can be
  * invoked from coroutines on the main dispatcher.
@@ -80,9 +85,61 @@ class CanGatewayClient(
         }
     }
 
+    // ---- On-demand OBD diagnostics ------------------------------------------
+
+    /** Queries a single PID, e.g. `pid = "0C"`. Throws on errors/timeouts. */
+    suspend fun fetchObdPid(pid: String): ObdPidValue = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url("$baseUrl/api/obd?pid=$pid").get().build()
+        client.newCall(request).execute().use { response ->
+            val text = response.body?.string().orEmpty()
+            ensureOk(response, text, "obd")
+            StatusParser.parseObdPid(text)
+        }
+    }
+
+    /** Reads stored trouble codes. Throws on errors/timeouts. */
+    suspend fun fetchDtc(): DtcReport = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url("$baseUrl/api/dtc").get().build()
+        client.newCall(request).execute().use { response ->
+            val text = response.body?.string().orEmpty()
+            ensureOk(response, text, "dtc")
+            StatusParser.parseDtc(text)
+        }
+    }
+
+    /** Clears stored trouble codes. Throws on errors/timeouts. */
+    suspend fun clearDtc() = withContext(Dispatchers.IO) {
+        val body = "".toRequestBody("text/plain".toMediaType())
+        val request = Request.Builder().url("$baseUrl/api/dtc/clear").post(body).build()
+        client.newCall(request).execute().use { response ->
+            val text = response.body?.string().orEmpty()
+            ensureOk(response, text, "dtc/clear")
+            if (!text.contains("\"ok\":true")) {
+                throw IllegalStateException(extractError(text) ?: "unexpected response")
+            }
+        }
+    }
+
+    /** Reads the emissions readiness monitors. Throws on errors/timeouts. */
+    suspend fun fetchReadiness(): ReadinessReport = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url("$baseUrl/api/readiness").get().build()
+        client.newCall(request).execute().use { response ->
+            val text = response.body?.string().orEmpty()
+            ensureOk(response, text, "readiness")
+            StatusParser.parseReadiness(text)
+        }
+    }
+
     private fun ensureOk(response: Response, what: String) {
         if (!response.isSuccessful) {
             throw IllegalStateException("GET /api/$what failed: HTTP ${response.code}")
+        }
+    }
+
+    /** Like [ensureOk] but prefers the body's `error` text (e.g. OBD timeouts). */
+    private fun ensureOk(response: Response, text: String, what: String) {
+        if (!response.isSuccessful) {
+            throw IllegalStateException(extractError(text) ?: "HTTP ${response.code} on /api/$what")
         }
     }
 

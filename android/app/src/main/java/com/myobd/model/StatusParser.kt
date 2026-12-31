@@ -82,4 +82,48 @@ object StatusParser {
         }
         return out
     }
+
+    fun parseObdPid(json: String): ObdPidValue {
+        val root = parseRoot(json, "obd")
+        requireOk(root, "obd")
+        return ObdPidValue(
+            pid = root.optString("pid", ""),
+            // `value` is JSON null when the PID could not be decoded.
+            value = if (root.isNull("value")) null else root.optDouble("value", 0.0).toFloat(),
+            unit = root.optString("unit", ""),
+            raw = root.optString("raw", ""),
+        )
+    }
+
+    fun parseDtc(json: String): DtcReport {
+        val root = parseRoot(json, "dtc")
+        requireOk(root, "dtc")
+        val arr = root.optJSONArray("dtcs") ?: JSONArray()
+        val dtcs = ArrayList<String>(arr.length())
+        for (i in 0 until arr.length()) {
+            dtcs += arr.optString(i, "")
+        }
+        return DtcReport(count = root.optInt("count", dtcs.size), dtcs = dtcs)
+    }
+
+    fun parseReadiness(json: String): ReadinessReport {
+        val root = parseRoot(json, "readiness")
+        requireOk(root, "readiness")
+        return ReadinessReport(monitors = root.optString("monitors", ""))
+    }
+
+    private fun parseRoot(json: String, what: String): JSONObject {
+        try {
+            return JSONObject(json)
+        } catch (e: JSONException) {
+            throw IllegalStateException("Invalid /api/$what JSON", e)
+        }
+    }
+
+    /** Throws with the firmware's `error` text when the response is not `ok`. */
+    private fun requireOk(root: JSONObject, what: String) {
+        if (!root.optBoolean("ok", false)) {
+            throw IllegalStateException(root.optString("error", "unknown error from /api/$what"))
+        }
+    }
 }
