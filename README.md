@@ -23,7 +23,7 @@ myOBD Android app  ──HTTP :80 / raw CAN TCP :3333──►  ESP32-S3 OBD gat
 
 | Path | What it is |
 |---|---|
-| [`esp32/wifi_can/`](esp32/wifi_can/) | ESP-IDF firmware — the OBD-II → WiFi gateway (HTTP status/frames/send + raw CAN TCP). See its [README](esp32/wifi_can/README.md). |
+| [`esp32/wifi_can/`](esp32/wifi_can/) | ESP-IDF firmware — the OBD-II → WiFi gateway (HTTP status/frames/send, raw CAN TCP, serial console CLI, optional MQTT remote diagnostics). See its [README](esp32/wifi_can/README.md). |
 | [`android/`](android/) | **myOBD** Android app (Kotlin + Compose): OBD gauges, CAN log, frame sender. |
 | [`tools/can_obd_sim.py`](tools/can_obd_sim.py) | Stand-alone OBD-II responder for bench testing without a car. |
 
@@ -46,6 +46,13 @@ SocketCAN/Kvaser so you can exercise the gateway and app on a desk:
 ```sh
 python3 tools/can_obd_sim.py --can can0
 ```
+
+## Remote MQTT diagnostics
+
+The firmware can optionally bridge OBD/CAN and OBD diagnostics (live PID reads,
+DTC read/clear, VIN, UDS) over MQTT for remote debugging. See the firmware
+[README](esp32/wifi_can/README.md#mqtt-remote-access) for the topic list,
+payloads and examples.
 
 ## Building
 

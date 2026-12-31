@@ -10,7 +10,11 @@ The firmware:
 - polls RPM, vehicle speed, coolant temperature and control-module voltage;
 - exposes the values and raw CAN traffic through an HTTP/Web UI;
 - exposes received CAN frames and raw transmit commands through a TCP socket;
-- supports WiFi **AP** (default) and **STA** modes, selected in `menuconfig`.
+- exposes OBD diagnostics (DTC, VIN, UDS) over HTTP;
+- supports WiFi **AP** (default) and **STA** modes, selected in `menuconfig`,
+  and changeable at runtime from the serial CLI (stored in NVS);
+- has a USB serial console CLI (`status`, `send`, `wifi`, `mqtt status`, …);
+- optionally bridges OBD/CAN and OBD diagnostics over MQTT.
 
 ```
 WiFi client (browser / nc / curl)
@@ -81,8 +85,28 @@ Select **Station** in `menuconfig`, then set the router SSID and password.
 The board joins the network and gets a DHCP address. Its IP is printed on the
 USB serial console; open `http://<board-ip>/`.
 
-WiFi credentials and mode are compile-time settings for now. The same firmware
-code supports both; only one mode is active at a time.
+WiFi credentials and mode default to the compile-time `menuconfig` values. They
+can be overridden at runtime from the serial CLI (`wifi sta …`, `wifi ap …`,
+`wifi clear`); the override is stored in NVS and survives reboots and firmware
+upgrades.
+
+## Serial console CLI
+
+The USB serial port (`/dev/ttyACM0`, USB-Serial-JTAG) provides an interactive
+CLI (prompt `myobd>`, disable with `CONFIG_WIFI_CAN_CONSOLE`). `help` lists all
+commands:
+
+| Command | What it does |
+|---|---|
+| `status` | OBD/CAN/WiFi/MQTT status |
+| `send <can-frame>` | send one CAN frame (can-utils syntax) |
+| `mqtt status` | MQTT broker/connected state |
+| `can stats` | CAN counters |
+| `wifi` / `wifi status` | current WiFi mode/SSID/IP + NVS override state |
+| `wifi sta <ssid> <password>` | save STA credentials to NVS + restart (no reflash) |
+| `wifi ap <ssid> <password>` | save AP credentials to NVS + restart |
+| `wifi clear` | erase the NVS WiFi override (back to sdkconfig defaults) + restart |
+| `restart` | restart the board |
 
 ## Web UI
 
@@ -107,6 +131,10 @@ curl -X POST --data '7DF#02010C0000000000' http://192.168.4.1/api/send
 - `7DF#02010C0000000000` — standard ID;
 - `18DAF110#02010C0000000000` — extended ID;
 - `123#R` — remote frame.
+
+Diagnostic endpoints: `/api/obd?pid=0C`, `/api/dtc`, `/api/dtc/clear`,
+`/api/vin`, `/api/uds/did?did=F190`, `/api/uds/security` (POST), and
+`/api/readiness`.
 
 ## Raw CAN TCP protocol
 
@@ -159,9 +187,58 @@ The current bench setup uses 500 kbit/s. The OBD simulator in
 [`tools/can_obd_sim.py`](../../tools/can_obd_sim.py) can answer the board over
 Kvaser/SocketCAN while this firmware runs.
 
+## MQTT remote access
+
+Optional MQTT bridge for remote debugging (menuconfig → **myOBD WiFi/CAN
+gateway** → *Enable MQTT remote access*, `CONFIG_WIFI_CAN_MQTT_*`). Set the
+broker host/port, username/password, `base_topic` and `device_id`; the password
+lives in `sdkconfig`, which is git-ignored.
+
+Topic prefix: `P = <base_topic>/<device_id>` (defaults: `myobd/myobd`).
+
+### Topics
+
+| Topic | Direction | Payload |
+|---|---|---|
+| `P/online` | board → client (retained, sent on connect and refreshed with every status) | `online`; the LWT publishes `offline` on an unexpected disconnect |
+| `P/status` | board → client (retained, every `STATUS_INTERVAL_MS`, default 2 s) | JSON with `online`, `uptime_s`, `rpm/speed/coolant/voltage` + `valid`, `can{state,rx,tx,obd_seen}`, `wifi{ip,connected}`, `ts` |
+| `P/can/rx` | board → client | one received CAN frame per message (can-utils syntax, e.g. `7E8#04410C2EE0000000`) |
+| `P/can/tx` | client → board | one CAN frame to transmit (can-utils syntax) |
+| `P/obd/req` → `P/obd/resp` | client → board → client | req `{"service":"01","pid":"0C"}` → resp `{"ok":true,"service":"01","pid":"0C","hex":"…","decoded":{…}}` |
+| `P/dtc/req` → `P/dtc/resp` | client → board → client | req `{}` → resp `{"ok":true,"count":N,"dtcs":["P0171",…]}` |
+| `P/dtc/clear` → `P/dtc/clear/resp` | client → board → client | req `{}` → resp `{"ok":true,"cleared":true}` |
+| `P/vin/req` → `P/vin/resp` | client → board → client | req `{}` → resp `{"ok":true,"vin":"…"}` |
+| `P/uds/did/req` → `P/uds/did/resp` | client → board → client | req `{"did":"F190"}` → resp `{"ok":true,"did":"F190","vin":"…","hex":"…"}` |
+| `P/uds/security/req` → `P/uds/security/resp` | client → board → client | req `{"level":3}` → resp `{"ok":true,"unlocked":true}` |
+
+Responses are QoS 1, not retained. Failures return `{"ok":false,"error":"…"}`.
+VIN/UDS go through the ISO-TP (ISO 15765-2) layer, so multi-frame replies are
+reassembled. The UDS SecurityAccess seed→key derivation is a stub (zero key)
+with a `TODO` in `main/uds.c`; replace it with the vehicle's algorithm.
+
+### Example (mosquitto)
+
+```sh
+B=<broker>; P=<port>; U=<user>; PASS=<password>
+# live status + online
+mosquitto_sub -h $B -p $P -u $U -P $PASS -v -t 'myobd/myobd/status'
+# OBD read (RPM)
+mosquitto_sub -h $B -p $P -u $U -P $PASS -t 'myobd/myobd/obd/resp'
+mosquitto_pub -h $B -p $P -u $U -P $PASS -t 'myobd/myobd/obd/req' -m '{"service":"01","pid":"0C"}'
+# DTC read / clear
+mosquitto_pub -h $B -p $P -u $U -P $PASS -t 'myobd/myobd/dtc/req' -m '{}'
+mosquitto_pub -h $B -p $P -u $U -P $PASS -t 'myobd/myobd/dtc/clear' -m '{}'
+# VIN / UDS
+mosquitto_pub -h $B -p $P -u $U -P $PASS -t 'myobd/myobd/vin/req' -m '{}'
+mosquitto_pub -h $B -p $P -u $U -P $PASS -t 'myobd/myobd/uds/did/req' -m '{"did":"F190"}'
+```
+
+MQTT is plaintext (no TLS).
+
 ## Limitations
 
 - No display, gauge UI, USB host, or original battery monitoring code.
-- AP and STA are compile-time modes; there is no runtime switch yet.
 - TCP has one client at a time and no authentication beyond the AP password.
-- The HTTP/TCP servers are plaintext on the WiFi network.
+- The HTTP/TCP servers and MQTT are plaintext (no TLS) on the network.
+- UDS SecurityAccess seed→key derivation is a stub (`main/uds.c`); multi-frame
+  ISO-TP *transmit* is not implemented (all requests are single-frame).

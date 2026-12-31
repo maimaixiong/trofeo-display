@@ -21,7 +21,7 @@ myOBD 安卓 App  ──HTTP :80 / 原始 CAN TCP :3333──►  ESP32-S3 OBD �
 
 | 路径 | 说明 |
 |---|---|
-| [`esp32/wifi_can/`](esp32/wifi_can/) | ESP-IDF 固件——OBD-II → WiFi 网关（HTTP 状态/帧/发送 + 原始 CAN TCP）。见其 [README](esp32/wifi_can/README.md)。 |
+| [`esp32/wifi_can/`](esp32/wifi_can/) | ESP-IDF 固件——OBD-II → WiFi 网关（HTTP 状态/帧/发送、原始 CAN TCP、串口 CLI、可选的 MQTT 远程诊断）。见其 [README](esp32/wifi_can/README.md)。 |
 | [`android/`](android/) | **myOBD** 安卓 App（Kotlin + Compose）：OBD 仪表、CAN 日志、发帧。 |
 | [`tools/can_obd_sim.py`](tools/can_obd_sim.py) | 独立 OBD-II 应答器，无需实车即可台架测试。 |
 
@@ -42,6 +42,12 @@ myOBD 安卓 App  ──HTTP :80 / 原始 CAN TCP :3333──►  ESP32-S3 OBD �
 ```sh
 python3 tools/can_obd_sim.py --can can0
 ```
+
+## 远程 MQTT 诊断
+
+固件可选地把 OBD/CAN 数据和 OBD 诊断（实时 PID、DTC 读/清、VIN、UDS）桥接到
+MQTT，方便远程调试。话题列表、负载格式和示例见固件
+[README](esp32/wifi_can/README.md#mqtt-remote-access)。
 
 ## 构建
 
