@@ -1,6 +1,7 @@
 #include <string.h>
 
 #include "can_bus.h"
+#include "console.h"
 #include "isotp.h"
 #include "mqtt.h"
 #include "web.h"
@@ -51,6 +52,13 @@ void app_main(void) {
     err = mqtt_start();
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "MQTT start failed: %s", esp_err_to_name(err));
+    }
+
+    /* Non-blocking: the console REPL runs in its own task; on failure this
+     * only logs a warning and boot continues. */
+    err = console_start();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "console start failed: %s", esp_err_to_name(err));
     }
 
     for (;;) {
