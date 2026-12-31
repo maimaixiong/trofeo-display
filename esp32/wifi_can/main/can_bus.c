@@ -597,6 +597,53 @@ void can_frame_format(const can_frame_t *frame, char *out, size_t out_size) {
     }
 }
 
+/* ---- OBD reply shaping helpers (shared by the HTTP and MQTT layers) ------ */
+
+void can_bytes_to_hex(const uint8_t *data, uint8_t len, char *out, size_t cap) {
+    size_t j = 0;
+    if (out == NULL || cap == 0) {
+        return;
+    }
+    out[0] = '\0';
+    if (data == NULL) {
+        return;
+    }
+    for (uint8_t i = 0; i < len && j + 3u < cap; ++i) {
+        j += (size_t)snprintf(out + j, cap - j, "%s%02X", i ? " " : "", data[i]);
+    }
+}
+
+bool can_decode_pid(uint8_t pid, const uint8_t *d, uint8_t len, float *value, const char **unit) {
+    if (d == NULL || len == 0 || value == NULL || unit == NULL) {
+        return false;
+    }
+    uint16_t ab = len >= 2 ? (uint16_t)(((uint16_t)d[0] << 8) | d[1]) : d[0];
+    switch (pid) {
+        case 0x04: *value = d[0] * 100.0f / 255.0f; *unit = "%";     return true; /* engine load */
+        case 0x05: *value = (float)d[0] - 40.0f;    *unit = "C";     return true; /* coolant temp */
+        case 0x0C: *value = ab / 4.0f;              *unit = "rpm";   return true;
+        case 0x0D: *value = (float)d[0];            *unit = "km/h";  return true;
+        case 0x0F: *value = (float)d[0] - 40.0f;    *unit = "C";     return true; /* intake temp */
+        case 0x10: *value = ab / 100.0f;            *unit = "g/s";   return true; /* MAF */
+        case 0x11: *value = d[0] * 100.0f / 255.0f; *unit = "%";     return true; /* throttle */
+        case 0x2F: *value = d[0] * 100.0f / 255.0f; *unit = "%";     return true; /* fuel level */
+        case 0x31: *value = (float)ab;              *unit = "km";    return true; /* distance w/ MIL on */
+        case 0x42: *value = ab / 1000.0f;           *unit = "V";     return true; /* control module V */
+        case 0x5E: *value = ab / 20.0f;             *unit = "L/h";   return true; /* engine fuel rate */
+        default:   return false;
+    }
+}
+
+void can_format_dtc(uint8_t hi, uint8_t lo, char *out, size_t cap) {
+    static const char letters[] = "PCBU";
+    if (out == NULL || cap == 0) {
+        return;
+    }
+    snprintf(out, cap, "%c%1X%1X%1X%1X",
+             letters[(hi >> 6) & 0x03u],
+             (hi >> 4) & 0x03u, hi & 0x0Fu, (lo >> 4) & 0x0Fu, lo & 0x0Fu);
+}
+
 bool can_bus_get_vin(char out[18], uint32_t timeout_ms) {
     if (!s_initialized || out == NULL) {
         return false;

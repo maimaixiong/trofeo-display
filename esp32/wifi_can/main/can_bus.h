@@ -87,6 +87,23 @@ size_t can_bus_get_frames(uint32_t after_seq, can_frame_t *out, size_t max_frame
 bool can_frame_parse(const char *text, can_frame_t *out, char *err, size_t err_size);
 void can_frame_format(const can_frame_t *frame, char *out, size_t out_size);
 
+/* OBD reply shaping helpers, shared by the HTTP and MQTT layers. */
+
+/* Space-separated uppercase hex of up to len bytes, e.g. "0C 03". Truncates
+ * safely when cap is too small; never writes past cap. */
+void can_bytes_to_hex(const uint8_t *data, uint8_t len, char *out, size_t cap);
+
+/* Decode the common service-01 PIDs (04 load, 05 coolant, 0C rpm, 0D speed,
+ * 0F intake, 10 MAF, 11 throttle, 2F fuel level, 31 distance, 42 module V,
+ * 5E fuel rate). Returns true and fills value/unit when the PID is
+ * recognised; otherwise the caller reports the raw bytes only. */
+bool can_decode_pid(uint8_t pid, const uint8_t *d, uint8_t len,
+                    float *value, const char **unit);
+
+/* Format one 2-byte DTC as e.g. P0171 (letter from the top 2 bits, 4 hex
+ * digits). */
+void can_format_dtc(uint8_t hi, uint8_t lo, char *out, size_t cap);
+
 /* Optional receive hook, invoked (from the CAN RX task) for every received
  * frame. Used by the ISO-TP layer to reassemble multi-frame replies. Only a
  * single hook may be installed; pass NULL to remove it. */

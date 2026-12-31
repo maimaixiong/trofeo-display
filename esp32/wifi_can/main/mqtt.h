@@ -6,10 +6,24 @@
 
 /* MQTT remote-access bridge. All topics live under the prefix
  * <CONFIG_WIFI_CAN_MQTT_BASE_TOPIC>/<device_id>:
- *   <prefix>/online   retained "online"/"offline" (also the last will)
- *   <prefix>/status   retained OBD/CAN/WiFi status JSON, periodic
+ *   <prefix>/online   retained "online"/"offline" (also the last will);
+ *                     re-announced with every status publish
+ *   <prefix>/status   retained OBD/CAN/WiFi status JSON, periodic; carries
+ *                     "online":true and "uptime_s" as a liveness signal
  *   <prefix>/can/rx   one can-utils text line per received CAN frame
  *   <prefix>/can/tx   subscribe; publish "7DF#02010C..." to inject a frame
+ *
+ * On-demand OBD/UDS diagnostics (subscribe to the req topic; the JSON
+ * response — {"ok":true,...} or {"ok":false,"error":"..."} — is published
+ * to the resp topic with qos 1):
+ *   <prefix>/obd/req           {"service":"01","pid":"0C"}  -> <prefix>/obd/resp
+ *   <prefix>/dtc/req           read stored DTCs (no payload needed)
+ *                                                                -> <prefix>/dtc/resp
+ *   <prefix>/dtc/clear         clear stored DTCs (no payload)   -> <prefix>/dtc/clear/resp
+ *   <prefix>/vin/req           read the VIN, OBD service 09 (no payload)
+ *                                                                -> <prefix>/vin/resp
+ *   <prefix>/uds/did/req       {"did":"F190"} (UDS 0x22)    -> <prefix>/uds/did/resp
+ *   <prefix>/uds/security/req  {"level":3} (UDS 0x27)       -> <prefix>/uds/security/resp
  *
  * No-op (returns ESP_OK) when CONFIG_WIFI_CAN_MQTT_ENABLED is not set. */
 
