@@ -235,6 +235,11 @@ mosquitto_pub -h $B -p $P -u $U -P $PASS -t 'myobd/myobd/uds/did/req' -m '{"did"
 
 MQTT is plaintext (no TLS).
 
+A ready-to-run remote CLI lives in
+[`tools/myobd_mqtt.py`](../../tools/myobd_mqtt.py) (`status`, `online`, `watch`,
+`send`, `obd`, `dtc`, `dtc-clear`, `vin`, `did`, `security`); it needs
+`paho-mqtt` and reads the password from `MQTT_PASSWORD`.
+
 ## Limitations
 
 - No display, gauge UI, USB host, or original battery monitoring code.
