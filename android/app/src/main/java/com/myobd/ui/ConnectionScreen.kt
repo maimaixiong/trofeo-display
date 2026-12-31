@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.myobd.BuildConfig
 import com.myobd.data.ConnectionState
 
 @Composable
@@ -51,7 +52,7 @@ fun ConnectionScreen(
         verticalArrangement = Arrangement.Center,
     ) {
         Text(
-            text = "myOBD",
+            text = "myOBD ${BuildConfig.VERSION_NAME}",
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.primary,
         )

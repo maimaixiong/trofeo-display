@@ -93,7 +93,7 @@ private fun CanConnectedContent(viewModel: MainViewModel) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("myOBD") },
+                title = { Text("myOBD ${BuildConfig.VERSION_NAME}") },
                 actions = {
                     IconButton(onClick = { viewModel.disconnect() }) {
                         Icon(Icons.Filled.Close, contentDescription = "Disconnect")
