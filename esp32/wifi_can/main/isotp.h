@@ -6,11 +6,17 @@
 
 #include "esp_err.h"
 
-/* ISO 15765-2 (ISO-TP) transport layer with the bench addressing scheme:
- * requests go out on ISOTP_ADDR_REQ and the ECU replies from ISOTP_ADDR_RESP
- * (OBD physical addressing). Both constants are tunable here. */
+/* ISO 15765-2 (ISO-TP) transport layer with the standard 11-bit OBD-II
+ * addressing: requests are broadcast on ISOTP_ADDR_REQ (0x7DF) and the ECU
+ * replies from ISOTP_ADDR_RESP (0x7E8). */
 #define ISOTP_ADDR_REQ  0x7DFu
 #define ISOTP_ADDR_RESP 0x7E8u
+
+/* Physical request address of the ECU that answers on ISOTP_ADDR_RESP.
+ * ISO 15765-4 maps tester->ECU 0x7E0..0x7E7 to ECU->tester 0x7E8..0x7EF, so a
+ * multi-frame reply's flow control must go to 0x7E0 (response address - 8),
+ * NOT to the functional 0x7DF: real ECUs ignore functional flow control. */
+#define ISOTP_ADDR_RESP_PHYS (ISOTP_ADDR_RESP - 8u)
 
 /* Largest payload this layer assembles/reassembles (bench replies are small). */
 #define ISOTP_RX_BUF 64u

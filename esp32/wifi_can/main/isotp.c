@@ -115,9 +115,13 @@ static void isotp_rx_hook(const can_frame_t *frame) {
             s_rx_len = ff_payload;
             s_rx_next_sn = 1u;
 
-            /* Answer with flow control [0x3N, BS, STmin] back to the sender. */
+            /* Answer with flow control [0x3N, BS, STmin] to the ECU's
+             * physical request address (0x7E0 for a 0x7E8 reply). Sending it
+             * to the functional 0x7DF is ignored by real ECUs (ISO 15765-4
+             * requires physical flow control), which made VIN/UDS multi-frame
+             * replies time out on a real vehicle. */
             can_frame_t fc = {0};
-            fc.id = ISOTP_ADDR_REQ;
+            fc.id = ISOTP_ADDR_RESP_PHYS;
             fc.dlc = 8u;
             fc.data[0] = 0x30u; /* FC, block size 0 = no limit */
             fc.data[1] = 0x00u; /* STmin = 0 ms */

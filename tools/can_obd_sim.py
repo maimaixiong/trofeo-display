@@ -40,6 +40,10 @@ CAN_EFF_FLAG = 0x80000000
 CAN_RTR_FLAG = 0x40000000
 OBD_REQUEST_ID = 0x7DF
 OBD_REPLY_ID = 0x7E8
+# Tester->ECU physical address for the ECU that replies on OBD_REPLY_ID
+# (ISO 15765-4: 0x7E0..0x7E7 map to 0x7E8..0x7EF). Flow control for a
+# multi-frame reply goes here; 0x7DF is also accepted for older firmware.
+OBD_FLOW_CONTROL_ID = OBD_REPLY_ID - 8  # 0x7E0
 
 # Service 01 PIDs this responder knows how to answer.
 PID_READINESS = 0x01
@@ -152,8 +156,9 @@ DEMO_VIN = b"5" + b"X" * 11 + b"12345"  # 17-character demo VIN
 def wait_for_flow_control(sock: socket.socket, timeout: float = 1.0):
     """Block until the tester's flow-control frame arrives.
 
-    The FC comes back on the request ID (0x7DF) with PCI type 0x3.
-    Returns ``(found, stmin_seconds)``."""
+    The FC arrives on the ECU's physical request address (0x7E0, ISO 15765-4)
+    with PCI type 0x3; the functional 0x7DF is also accepted for older
+    firmware. Returns ``(found, stmin_seconds)``."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         try:
@@ -166,7 +171,7 @@ def wait_for_flow_control(sock: socket.socket, timeout: float = 1.0):
         if can_id & CAN_RTR_FLAG:
             continue
         can_id &= ~CAN_EFF_FLAG
-        if can_id != OBD_REQUEST_ID or length < 1 or (data[0] >> 4) != 3:
+        if can_id not in (OBD_FLOW_CONTROL_ID, OBD_REQUEST_ID) or length < 1 or (data[0] >> 4) != 3:
             continue  # not a flow-control frame; keep waiting
         st = data[1] if length >= 2 else 0
         if st <= 0x7F:
