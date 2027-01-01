@@ -102,7 +102,7 @@ commands:
 | `send <can-frame>` | send one CAN frame (can-utils syntax) |
 | `mqtt status` | MQTT broker/connected state |
 | `can stats` | CAN counters |
-| `poll [status|on|off]` | stop/resume the proactive OBD poller (on-demand diagnostics still work) |
+| `poll [status|on|off|<ms>]` | stop/resume the proactive OBD poller or set its interval (0-10000 ms); on-demand diagnostics still work |
 | `wifi` / `wifi status` | current WiFi mode/SSID/IP + NVS override state |
 | `wifi sta <ssid> <password>` | save STA credentials to NVS + restart (no reflash) |
 | `wifi ap <ssid> <password>` | save AP credentials to NVS + restart |

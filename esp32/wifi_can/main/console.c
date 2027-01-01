@@ -2,6 +2,7 @@
 
 #include <stdbool.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "can_bus.h"
@@ -187,7 +188,18 @@ static int cmd_poll(int argc, char **argv) {
                (unsigned long)can_bus_obd_poll_interval_ms());
         return 0;
     }
-    printf("usage: poll [status|on|off]\n");
+    if (argc == 2) {
+        char *end = NULL;
+        unsigned long ms = strtoul(argv[1], &end, 10);
+        if (end != argv[1] && *end == '\0' && ms <= 10000ul) {
+            can_bus_set_obd_poll_interval_ms((uint32_t)ms);
+            printf("OBD polling %s (interval=%lu ms)\n",
+                   ms == 0ul ? "off" : "on",
+                   (unsigned long)can_bus_obd_poll_interval_ms());
+            return 0;
+        }
+    }
+    printf("usage: poll [status|on|off|<ms>]\n");
     return 1;
 }
 
@@ -216,8 +228,8 @@ static const esp_console_cmd_t s_commands[] = {
      .hint = "status | sta <ssid> <password> | ap <ssid> <password> | clear",
      .func = cmd_wifi},
     {.command = "poll",
-     .help = "OBD polling: poll [status|on|off]",
-     .hint = "status | on | off",
+     .help = "OBD polling: poll [status|on|off|<ms>]",
+     .hint = "status | on | off | <interval_ms>",
      .func = cmd_poll},
 };
 
