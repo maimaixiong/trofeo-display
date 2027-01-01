@@ -8,6 +8,9 @@ Examples:
   python3 tools/myobd_mqtt.py status
   python3 tools/myobd_mqtt.py online
   python3 tools/myobd_mqtt.py watch
+  python3 tools/myobd_mqtt.py watch --obd-only          # only OBD replies (0x7E8-0x7EF)
+  python3 tools/myobd_mqtt.py watch --id 7E8 --id 7EA   # only these CAN ids (hex)
+  python3 tools/myobd_mqtt.py watch --can-only          # hide status/online
   python3 tools/myobd_mqtt.py send 7DF#02010C0000000000
   python3 tools/myobd_mqtt.py obd 01 0C
   python3 tools/myobd_mqtt.py dtc
@@ -22,6 +25,9 @@ Options:
   --user USER     MQTT username (default charger)
   --password P    MQTT password (or env MQTT_PASSWORD)
   --prefix P      topic prefix <base_topic>/<device_id> (default myobd/myobd)
+  --id HEX        watch: show only frames with this CAN id (repeatable)
+  --obd-only      watch: show only OBD reply ids 0x7E8-0x7EF
+  --can-only      watch: hide status/online, show only CAN frames
 
 Requires: pip install paho-mqtt
 """
@@ -41,6 +47,14 @@ def rc_int(rc):
         return int(rc)
     except Exception:
         return getattr(rc, "value", rc)
+
+
+def frame_id_of(payload):
+    """CAN id from a can-utils 'ID#DATA' line, or None."""
+    try:
+        return int(payload.split("#", 1)[0].strip(), 16)
+    except (ValueError, IndexError):
+        return None
 
 
 class Tool:
@@ -98,6 +112,12 @@ def main():
     ap.add_argument("--user", default="charger")
     ap.add_argument("--password", default=os.environ.get("MQTT_PASSWORD", ""))
     ap.add_argument("--prefix", default="myobd/myobd")
+    ap.add_argument("--id", dest="ids", action="append", default=[], metavar="HEX",
+                    help="watch: only frames with this CAN id (repeatable)")
+    ap.add_argument("--obd-only", action="store_true",
+                    help="watch: only OBD reply ids 0x7E8-0x7EF")
+    ap.add_argument("--can-only", action="store_true",
+                    help="watch: hide status/online, show only CAN frames")
     ap.add_argument(
         "command",
         choices=[
@@ -121,12 +141,35 @@ def main():
         p = tool.wait_for("/online", 10)
         print(p or "no online message")
     elif cmd == "watch":
-        print("subscribed to %s/# (Ctrl+C to stop)" % a.prefix, flush=True)
+        want_ids = set()
+        for s in a.ids:
+            fid = frame_id_of(s + "#")
+            if fid is None:
+                sys.exit("bad --id value: %r (use hex, e.g. 7E8)" % s)
+            want_ids.add(fid)
+        filtered = a.can_only or a.obd_only or bool(want_ids)
+        print("subscribed to %s/# (Ctrl+C to stop)" % a.prefix +
+              (" [filters: %s]" % ", ".join(x for x in [
+                  ("ids " + ",".join("%X" % i for i in sorted(want_ids))) if want_ids else "",
+                  "obd-only" if a.obd_only else "",
+                  "can-only" if a.can_only else "",
+              ] if x) if filtered else ""), flush=True)
         printed = 0
         try:
             while True:
                 time.sleep(0.3)
                 for t, p in tool.rx[printed:]:
+                    is_can = t.endswith("/can/rx")
+                    if filtered and not is_can:
+                        continue
+                    if is_can and (a.obd_only or want_ids):
+                        fid = frame_id_of(p)
+                        if fid is None:
+                            continue
+                        if a.obd_only and not (0x7E8 <= fid <= 0x7EF):
+                            continue
+                        if want_ids and fid not in want_ids:
+                            continue
                     print("%s: %s" % (t, p), flush=True)
                 printed = len(tool.rx)
         except KeyboardInterrupt:

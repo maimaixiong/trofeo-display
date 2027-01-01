@@ -238,7 +238,10 @@ MQTT is plaintext (no TLS).
 A ready-to-run remote CLI lives in
 [`tools/myobd_mqtt.py`](../../tools/myobd_mqtt.py) (`status`, `online`, `watch`,
 `send`, `obd`, `dtc`, `dtc-clear`, `vin`, `did`, `security`); it needs
-`paho-mqtt` and reads the password from `MQTT_PASSWORD`.
+`paho-mqtt` and reads the password from `MQTT_PASSWORD`. Its `watch` command
+accepts filters to tame the CAN stream: `--obd-only` (only OBD replies
+0x7E8-0x7EF), `--id <hex>` (repeatable, only these CAN ids), and `--can-only`
+(hide status/online).
 
 ## Limitations
 
