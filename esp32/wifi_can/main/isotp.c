@@ -24,14 +24,17 @@ static volatile size_t s_rx_len;      /* bytes reassembled so far */
 static size_t s_rx_expected;          /* total payload length (multi-frame) */
 static volatile bool s_rx_mf_active;  /* reassembling a multi-frame reply */
 static volatile uint8_t s_rx_next_sn; /* expected consecutive-frame SN */
+static volatile uint32_t s_rx_resp_id; /* ID of the ECU that replied */
 
 /* CAN receive hook: reassemble single- and multi-frame ISO-TP replies from
- * the ECU (ISOTP_ADDR_RESP). Inactive unless a transaction is armed. */
+ * any ECU in ISOTP_ADDR_RESP..ISOTP_ADDR_RESP_LAST. Inactive unless a
+ * transaction is armed. */
 static void isotp_rx_hook(const can_frame_t *frame) {
     if (!s_armed || frame == NULL) {
         return;
     }
-    if (frame->ext || frame->rtr || frame->id != ISOTP_ADDR_RESP) {
+    if (frame->ext || frame->rtr ||
+        frame->id < ISOTP_ADDR_RESP || frame->id > ISOTP_ADDR_RESP_LAST) {
         return;
     }
     if (frame->dlc < 1u) {
@@ -41,8 +44,9 @@ static void isotp_rx_hook(const can_frame_t *frame) {
     uint8_t pci = (uint8_t)(frame->data[0] >> 4);
 
     if (s_rx_mf_active) {
-        /* Mid-reassembly: only consecutive frames (PCI 0x2) are valid. */
-        if (pci != 0x2u) {
+        /* Mid-reassembly: only consecutive frames (PCI 0x2) from the ECU that
+         * sent the first frame are valid. */
+        if (frame->id != s_rx_resp_id || pci != 0x2u) {
             return;
         }
         uint8_t sn = (uint8_t)(frame->data[0] & 0x0Fu);
@@ -80,6 +84,7 @@ static void isotp_rx_hook(const can_frame_t *frame) {
             if (first != s_expect_first && first != 0x7Fu) {
                 return; /* unrelated single frame (e.g. an OBD poll reply) */
             }
+            s_rx_resp_id = frame->id;
             size_t n = len;
             if (n > ISOTP_RX_BUF) {
                 n = ISOTP_RX_BUF;
@@ -107,6 +112,7 @@ static void isotp_rx_hook(const can_frame_t *frame) {
             }
             s_rx_expected = total;
             s_rx_len = 0;
+            s_rx_resp_id = frame->id;
             size_t ff_payload = (size_t)(frame->dlc - 2u);
             if (ff_payload > total) {
                 ff_payload = total;
@@ -115,13 +121,14 @@ static void isotp_rx_hook(const can_frame_t *frame) {
             s_rx_len = ff_payload;
             s_rx_next_sn = 1u;
 
-            /* Answer with flow control [0x3N, BS, STmin] to the ECU's
-             * physical request address (0x7E0 for a 0x7E8 reply). Sending it
-             * to the functional 0x7DF is ignored by real ECUs (ISO 15765-4
-             * requires physical flow control), which made VIN/UDS multi-frame
-             * replies time out on a real vehicle. */
+            /* Answer with flow control [0x3N, BS, STmin] to the replying
+             * ECU's physical request address (0x7E0 for a 0x7E8 reply,
+             * 0x7E2 for 0x7EA, ...). Sending it to the functional 0x7DF is
+             * ignored by real ECUs (ISO 15765-4 requires physical flow
+             * control), which made VIN/UDS multi-frame replies time out on a
+             * real vehicle. */
             can_frame_t fc = {0};
-            fc.id = ISOTP_ADDR_RESP_PHYS;
+            fc.id = ISOTP_ADDR_RESP_PHYS(frame->id);
             fc.dlc = 8u;
             fc.data[0] = 0x30u; /* FC, block size 0 = no limit */
             fc.data[1] = 0x00u; /* STmin = 0 ms */
@@ -156,8 +163,9 @@ esp_err_t isotp_init(void) {
         return ESP_ERR_NO_MEM;
     }
     can_bus_set_rx_hook(isotp_rx_hook);
-    ESP_LOGI(TAG, "ISO-TP ready (req=0x%03X resp=0x%03X)",
-             (unsigned)ISOTP_ADDR_REQ, (unsigned)ISOTP_ADDR_RESP);
+    ESP_LOGI(TAG, "ISO-TP ready (req=0x%03X resp=0x%03X..0x%03X)",
+             (unsigned)ISOTP_ADDR_REQ, (unsigned)ISOTP_ADDR_RESP,
+             (unsigned)ISOTP_ADDR_RESP_LAST);
     return ESP_OK;
 }
 
@@ -187,6 +195,7 @@ esp_err_t isotp_request(const uint8_t *request, size_t request_len,
     s_rx_expected = 0;
     s_rx_mf_active = false;
     s_rx_next_sn = 1;
+    s_rx_resp_id = 0;
     s_expect_first = expected_first;
     while (xSemaphoreTake(s_rx_done, 0) == pdTRUE) { /* drop stale signal */ }
     s_armed = true;
