@@ -55,6 +55,8 @@ static volatile uint8_t s_query_mode; /* expected reply mode = service + 0x40 */
 static volatile uint8_t s_query_pid;  /* expected PID for service 01, else 0xFF */
 static can_obd_reply_t s_query_reply;
 static volatile bool s_poll_paused;
+static volatile bool s_poll_disabled; /* runtime stop switch for the poller */
+static volatile uint32_t s_poll_interval_ms = CONFIG_WIFI_CAN_OBD_POLL_MS;
 
 /* Optional receive hook for the ISO-TP layer. */
 static can_bus_rx_hook_t s_rx_hook;
@@ -65,6 +67,28 @@ void can_bus_set_rx_hook(can_bus_rx_hook_t hook) {
 
 void can_bus_set_poll_paused(bool paused) {
     s_poll_paused = paused;
+}
+
+/* Runtime polling control. Independent of s_poll_paused so an on-demand query
+ * (which clears its own temporary pause) never turns a user's stop back on. */
+void can_bus_set_obd_poll_enabled(bool enabled) {
+    s_poll_disabled = !enabled;
+    if (enabled && s_poll_interval_ms == 0u) {
+        s_poll_interval_ms = 200u; /* default when the build had polling off */
+    }
+}
+
+bool can_bus_obd_poll_enabled(void) {
+    return !s_poll_disabled && s_poll_interval_ms > 0u;
+}
+
+uint32_t can_bus_obd_poll_interval_ms(void) {
+    return s_poll_interval_ms;
+}
+
+void can_bus_set_obd_poll_interval_ms(uint32_t interval_ms) {
+    s_poll_interval_ms = interval_ms;
+    s_poll_disabled = (interval_ms == 0u);
 }
 
 static esp_err_t enable_transceiver(void) {
@@ -266,14 +290,20 @@ static void can_obd_poll_task(void *arg) {
     static const uint8_t pids[] = {
         OBD_PID_RPM, OBD_PID_SPEED, OBD_PID_COOLANT, OBD_PID_VOLTAGE,
     };
-    uint32_t gap_ms = CONFIG_WIFI_CAN_OBD_POLL_MS / 4u;
-    if (gap_ms < 10u) {
-        gap_ms = 10u;
-    }
 
     for (;;) {
+        uint32_t interval = s_poll_interval_ms;
+        if (s_poll_disabled || interval == 0u) {
+            vTaskDelay(pdMS_TO_TICKS(100)); /* stopped; re-check the switch */
+            continue;
+        }
+        uint32_t gap_ms = interval / 4u;
+        if (gap_ms < 10u) {
+            gap_ms = 10u;
+        }
         for (size_t i = 0; i < sizeof(pids); ++i) {
-            if (s_poll_paused) { /* an on-demand query owns the bus right now */
+            if (s_poll_paused || s_poll_disabled) {
+                /* an on-demand query owns the bus right now, or polling is off */
                 vTaskDelay(pdMS_TO_TICKS(gap_ms));
                 continue;
             }
@@ -347,9 +377,9 @@ void can_bus_start(void) {
     xTaskCreate(can_rx_task, "can_rx", 4096, NULL, 6, NULL);
     xTaskCreate(can_tx_task, "can_tx", 3072, NULL, 6, NULL);
     xTaskCreate(can_recovery_task, "can_rec", 2048, NULL, 3, NULL);
-    if (CONFIG_WIFI_CAN_OBD_POLL_MS > 0) {
-        xTaskCreate(can_obd_poll_task, "can_obd", 3072, NULL, 4, NULL);
-    }
+    /* Always create it: the runtime switch can enable polling even when the
+     * build-time default was 0; with 0 the task just idles. */
+    xTaskCreate(can_obd_poll_task, "can_obd", 3072, NULL, 4, NULL);
 }
 
 bool can_bus_send(const can_frame_t *frame) {

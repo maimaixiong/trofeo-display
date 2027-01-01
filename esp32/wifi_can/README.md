@@ -102,6 +102,7 @@ commands:
 | `send <can-frame>` | send one CAN frame (can-utils syntax) |
 | `mqtt status` | MQTT broker/connected state |
 | `can stats` | CAN counters |
+| `poll [status|on|off]` | stop/resume the proactive OBD poller (on-demand diagnostics still work) |
 | `wifi` / `wifi status` | current WiFi mode/SSID/IP + NVS override state |
 | `wifi sta <ssid> <password>` | save STA credentials to NVS + restart (no reflash) |
 | `wifi ap <ssid> <password>` | save AP credentials to NVS + restart |
@@ -210,6 +211,7 @@ Topic prefix: `P = <base_topic>/<device_id>` (defaults: `myobd/myobd`).
 | `P/vin/req` → `P/vin/resp` | client → board → client | req `{}` → resp `{"ok":true,"vin":"…"}` |
 | `P/uds/did/req` → `P/uds/did/resp` | client → board → client | req `{"did":"F190"}` → resp `{"ok":true,"did":"F190","vin":"…","hex":"…"}` |
 | `P/uds/security/req` → `P/uds/security/resp` | client → board → client | req `{"level":3}` → resp `{"ok":true,"unlocked":true}` |
+| `P/obd/poll/req` → `P/obd/poll/resp` | client → board → client | req `{"enable":false}` or `{"interval_ms":0}` stops the proactive OBD poller; `{"enable":true}` / `{"interval_ms":N}` resumes; `{}` queries state → resp `{"ok":true,"enabled":bool,"interval_ms":N}` |
 
 Responses are QoS 1, not retained. Failures return `{"ok":false,"error":"…"}`.
 VIN/UDS go through the ISO-TP (ISO 15765-2) layer, so multi-frame replies are
@@ -231,13 +233,15 @@ mosquitto_pub -h $B -p $P -u $U -P $PASS -t 'myobd/myobd/dtc/clear' -m '{}'
 # VIN / UDS
 mosquitto_pub -h $B -p $P -u $U -P $PASS -t 'myobd/myobd/vin/req' -m '{}'
 mosquitto_pub -h $B -p $P -u $U -P $PASS -t 'myobd/myobd/uds/did/req' -m '{"did":"F190"}'
+# stop / resume the proactive OBD poller (runtime, no reflash)
+mosquitto_pub -h $B -p $P -u $U -P $PASS -t 'myobd/myobd/obd/poll/req' -m '{"enable":false}'
 ```
 
 MQTT is plaintext (no TLS).
 
 A ready-to-run remote CLI lives in
 [`tools/myobd_mqtt.py`](../../tools/myobd_mqtt.py) (`status`, `online`, `watch`,
-`send`, `obd`, `dtc`, `dtc-clear`, `vin`, `did`, `security`); it needs
+`send`, `obd`, `dtc`, `dtc-clear`, `vin`, `did`, `security`, `poll`); it needs
 `paho-mqtt` and reads the password from `MQTT_PASSWORD`. Its `watch` command
 accepts filters to tame the CAN stream: `--obd-only` (only OBD replies
 0x7E8-0x7EF), `--id <hex>` (repeatable, only these CAN ids), and `--can-only`

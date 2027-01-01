@@ -50,6 +50,7 @@ typedef enum {
     DIAG_VIN,            /* <prefix>/vin/req          -> <prefix>/vin/resp */
     DIAG_UDS_DID,        /* <prefix>/uds/did/req      -> <prefix>/uds/did/resp */
     DIAG_UDS_SECURITY,   /* <prefix>/uds/security/req -> <prefix>/uds/security/resp */
+    DIAG_OBD_POLL,       /* <prefix>/obd/poll/req     -> <prefix>/obd/poll/resp */
     DIAG_OP_COUNT,
 } mqtt_diag_op_t;
 
@@ -68,6 +69,7 @@ static const char *const s_diag_req_topics[DIAG_OP_COUNT] = {
     [DIAG_VIN]          = "/vin/req",
     [DIAG_UDS_DID]      = "/uds/did/req",
     [DIAG_UDS_SECURITY] = "/uds/security/req",
+    [DIAG_OBD_POLL]     = "/obd/poll/req",
 };
 static const char *const s_diag_resp_topics[DIAG_OP_COUNT] = {
     [DIAG_OBD]          = "/obd/resp",
@@ -76,6 +78,7 @@ static const char *const s_diag_resp_topics[DIAG_OP_COUNT] = {
     [DIAG_VIN]          = "/vin/resp",
     [DIAG_UDS_DID]      = "/uds/did/resp",
     [DIAG_UDS_SECURITY] = "/uds/security/resp",
+    [DIAG_OBD_POLL]     = "/obd/poll/resp",
 };
 
 /* Station hostname, used as the device-id / client-id fallback. Only defined
@@ -189,6 +192,82 @@ static bool json_find_number(const char *json, const char *key, uint32_t *out) {
     }
     char *end = NULL;
     unsigned long value = strtoul(p, &end, 16);
+    if (end == p) {
+        return false;
+    }
+    *out = (uint32_t)value;
+    return true;
+}
+
+/* Extract a JSON boolean: "key":true|false (or the quoted "true"/"false"). */
+static bool json_find_bool(const char *json, const char *key, bool *out) {
+    if (json == NULL || key == NULL || out == NULL) {
+        return false;
+    }
+    char pattern[24];
+    int n = snprintf(pattern, sizeof(pattern), "\"%s\"", key);
+    if (n <= 0 || (size_t)n >= sizeof(pattern)) {
+        return false;
+    }
+    const char *p = strstr(json, pattern);
+    if (p == NULL) {
+        return false;
+    }
+    p += (size_t)n;
+    while (*p == ' ' || *p == '\t') {
+        p++;
+    }
+    if (*p != ':') {
+        return false;
+    }
+    p++;
+    while (*p == ' ' || *p == '\t') {
+        p++;
+    }
+    if (*p == '"') {
+        p++;
+    }
+    if (strncmp(p, "true", 4) == 0) {
+        *out = true;
+        return true;
+    }
+    if (strncmp(p, "false", 5) == 0) {
+        *out = false;
+        return true;
+    }
+    return false;
+}
+
+/* Extract a decimal integer: "key":200 (or the quoted "200"). */
+static bool json_find_dec(const char *json, const char *key, uint32_t *out) {
+    if (json == NULL || key == NULL || out == NULL) {
+        return false;
+    }
+    char pattern[24];
+    int n = snprintf(pattern, sizeof(pattern), "\"%s\"", key);
+    if (n <= 0 || (size_t)n >= sizeof(pattern)) {
+        return false;
+    }
+    const char *p = strstr(json, pattern);
+    if (p == NULL) {
+        return false;
+    }
+    p += (size_t)n;
+    while (*p == ' ' || *p == '\t') {
+        p++;
+    }
+    if (*p != ':') {
+        return false;
+    }
+    p++;
+    while (*p == ' ' || *p == '\t') {
+        p++;
+    }
+    if (*p == '"') {
+        p++;
+    }
+    char *end = NULL;
+    unsigned long value = strtoul(p, &end, 10);
     if (end == p) {
         return false;
     }
@@ -493,6 +572,44 @@ static void mqtt_diag_uds_security(const char *payload) {
     mqtt_publish_diag(DIAG_UDS_SECURITY, "{\"ok\":true,\"unlocked\":true}");
 }
 
+/* P/obd/poll/req {"enable":false} | {"interval_ms":0} -> P/obd/poll/resp.
+ * Runtime stop/resume of the proactive OBD poller (on-demand diagnostics still
+ * work). Independent of the temporary pause used by on-demand queries. */
+static void mqtt_diag_obd_poll(const char *payload) {
+    bool enable = false;
+    uint32_t interval = 0;
+    bool have_enable = json_find_bool(payload, "enable", &enable);
+    bool have_interval = json_find_dec(payload, "interval_ms", &interval);
+    if (!have_enable && !have_interval) {
+        /* Empty payload / "{}" is a state query; anything else is an error. */
+        bool empty = true;
+        for (const char *q = payload; q != NULL && *q != '\0'; ++q) {
+            if (*q != ' ' && *q != '\t' && *q != '\r' && *q != '\n'
+                && *q != '{' && *q != '}') {
+                empty = false;
+                break;
+            }
+        }
+        if (!empty) {
+            mqtt_diag_error(DIAG_OBD_POLL,
+                            "expected {\"enable\":true|false} or {\"interval_ms\":N}");
+            return;
+        }
+    }
+    if (have_interval) {
+        can_bus_set_obd_poll_interval_ms(interval);
+    }
+    if (have_enable) {
+        can_bus_set_obd_poll_enabled(enable);
+    }
+    char json[128];
+    snprintf(json, sizeof(json),
+             "{\"ok\":true,\"enabled\":%s,\"interval_ms\":%lu}",
+             can_bus_obd_poll_enabled() ? "true" : "false",
+             (unsigned long)can_bus_obd_poll_interval_ms());
+    mqtt_publish_diag(DIAG_OBD_POLL, json);
+}
+
 /* Runs the blocking OBD/UDS exchanges off the MQTT event loop. */
 static void mqtt_diag_task(void *arg) {
     (void)arg;
@@ -519,6 +636,9 @@ static void mqtt_diag_task(void *arg) {
                 break;
             case DIAG_UDS_SECURITY:
                 mqtt_diag_uds_security(req.payload);
+                break;
+            case DIAG_OBD_POLL:
+                mqtt_diag_obd_poll(req.payload);
                 break;
             default:
                 break;

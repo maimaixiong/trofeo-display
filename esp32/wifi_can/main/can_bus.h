@@ -114,6 +114,15 @@ void can_bus_set_rx_hook(can_bus_rx_hook_t hook);
  * bus is quiet while a multi-frame reply is being reassembled. */
 void can_bus_set_poll_paused(bool paused);
 
+/* Runtime control of the proactive OBD poller, independent of the temporary
+ * query pause above: an on-demand query clearing its pause must not undo a
+ * user's "poll off". Disabling stops the periodic OBD requests; on-demand
+ * can_bus_obd_query() still works. */
+void can_bus_set_obd_poll_enabled(bool enabled);
+bool can_bus_obd_poll_enabled(void);
+uint32_t can_bus_obd_poll_interval_ms(void);
+void can_bus_set_obd_poll_interval_ms(uint32_t interval_ms);
+
 /* Read the VIN via OBD service 09 PID 02 over ISO-TP. out must hold at least
  * 18 bytes. Returns true and NUL-terminates the 17-character VIN on success. */
 bool can_bus_get_vin(char out[18], uint32_t timeout_ms);

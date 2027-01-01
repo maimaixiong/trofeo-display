@@ -18,6 +18,10 @@ Examples:
   python3 tools/myobd_mqtt.py vin
   python3 tools/myobd_mqtt.py did F190
   python3 tools/myobd_mqtt.py security 3
+  python3 tools/myobd_mqtt.py poll            # show OBD poll state
+  python3 tools/myobd_mqtt.py poll off        # stop the proactive OBD poller
+  python3 tools/myobd_mqtt.py poll on         # resume (default 200 ms interval)
+  python3 tools/myobd_mqtt.py poll 1000       # resume at 1000 ms
 
 Options:
   --broker HOST   MQTT broker (default 47.116.130.107)
@@ -122,7 +126,7 @@ def main():
         "command",
         choices=[
             "status", "online", "watch", "send", "obd", "dtc", "dtc-clear",
-            "vin", "did", "security",
+            "vin", "did", "security", "poll",
         ],
     )
     ap.add_argument("args", nargs="*")
@@ -203,6 +207,18 @@ def main():
                 sys.exit("usage: did <did-hex>")
             tool.publish("/uds/did/req", json.dumps({"did": a.args[0]}))
             resp_suffix, timeout = "/uds/did/resp", 15
+        elif cmd == "poll":
+            if not a.args:
+                payload = "{}"
+            elif a.args[0] in ("off", "on"):
+                payload = json.dumps({"enable": a.args[0] == "on"})
+            else:
+                try:
+                    payload = json.dumps({"interval_ms": int(a.args[0])})
+                except ValueError:
+                    sys.exit("usage: poll [off|on|<interval_ms>]")
+            tool.publish("/obd/poll/req", payload)
+            resp_suffix, timeout = "/obd/poll/resp", 10
         else:  # security
             if not a.args:
                 sys.exit("usage: security <level>")

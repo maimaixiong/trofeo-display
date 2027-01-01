@@ -24,6 +24,10 @@
  *                                                                -> <prefix>/vin/resp
  *   <prefix>/uds/did/req       {"did":"F190"} (UDS 0x22)    -> <prefix>/uds/did/resp
  *   <prefix>/uds/security/req  {"level":3} (UDS 0x27)       -> <prefix>/uds/security/resp
+ *   <prefix>/obd/poll/req      {"enable":false} or {"interval_ms":0} to stop the
+ *                              proactive OBD poller, {"enable":true} /
+ *                              {"interval_ms":N} to resume  -> <prefix>/obd/poll/resp
+ *                              {"ok":true,"enabled":bool,"interval_ms":N}
  *
  * No-op (returns ESP_OK) when CONFIG_WIFI_CAN_MQTT_ENABLED is not set. */
 

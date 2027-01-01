@@ -43,6 +43,9 @@ static int cmd_status(int argc, char **argv) {
     printf("WiFi : mode=%s ssid=%s ip=%s connected=%s\n",
            wifi.mode, wifi.ssid, wifi.ip, wifi.connected ? "yes" : "no");
     printf("MQTT : connected=%s\n", mqtt_is_connected() ? "yes" : "no");
+    printf("POLL : %s (interval=%lu ms)\n",
+           can_bus_obd_poll_enabled() ? "on" : "off",
+           (unsigned long)can_bus_obd_poll_interval_ms());
     return 0;
 }
 
@@ -166,6 +169,28 @@ static int cmd_wifi(int argc, char **argv) {
     return 1;
 }
 
+static int cmd_poll(int argc, char **argv) {
+    if (argc == 1 || (argc == 2 && strcmp(argv[1], "status") == 0)) {
+        printf("OBD poll: %s (interval=%lu ms)\n",
+               can_bus_obd_poll_enabled() ? "on" : "off",
+               (unsigned long)can_bus_obd_poll_interval_ms());
+        return 0;
+    }
+    if (argc == 2 && strcmp(argv[1], "off") == 0) {
+        can_bus_set_obd_poll_enabled(false);
+        printf("OBD polling off\n");
+        return 0;
+    }
+    if (argc == 2 && strcmp(argv[1], "on") == 0) {
+        can_bus_set_obd_poll_enabled(true);
+        printf("OBD polling on (interval=%lu ms)\n",
+               (unsigned long)can_bus_obd_poll_interval_ms());
+        return 0;
+    }
+    printf("usage: poll [status|on|off]\n");
+    return 1;
+}
+
 static const esp_console_cmd_t s_commands[] = {
     {.command = "status",
      .help = "Show OBD, CAN, WiFi and MQTT status",
@@ -190,6 +215,10 @@ static const esp_console_cmd_t s_commands[] = {
              "wifi ap <ssid> <password> | wifi clear (restart to apply)",
      .hint = "status | sta <ssid> <password> | ap <ssid> <password> | clear",
      .func = cmd_wifi},
+    {.command = "poll",
+     .help = "OBD polling: poll [status|on|off]",
+     .hint = "status | on | off",
+     .func = cmd_poll},
 };
 
 esp_err_t console_start(void) {
