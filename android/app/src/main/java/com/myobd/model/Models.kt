@@ -101,3 +101,13 @@ data class ReadinessReport(
     /** Monitor bitmap as space-separated hex bytes, e.g. `81 00 00 00`. */
     val monitors: String,
 )
+
+/** Response of `GET /api/uds/did?did=NNNN`: UDS ReadDataByIdentifier (0x22). */
+data class UdsDidResult(
+    /** Echoed DID, e.g. `F190`. */
+    val did: String,
+    /** VIN when the DID is 0xF190 (17 ASCII chars), otherwise null. */
+    val vin: String?,
+    /** Identifier bytes as space-separated hex. */
+    val data: String,
+)

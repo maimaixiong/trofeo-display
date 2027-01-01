@@ -73,6 +73,18 @@ class MainViewModel : ViewModel() {
         viewModelScope.launch { repository.refreshLivePids() }
     }
 
+    fun readVin() {
+        viewModelScope.launch { repository.readVin() }
+    }
+
+    fun readUdsDid(did: String) {
+        viewModelScope.launch { repository.readUdsDid(did) }
+    }
+
+    fun securityAccess() {
+        viewModelScope.launch { repository.securityAccess() }
+    }
+
     fun clearFrames() {
         repository.clearFrames()
     }

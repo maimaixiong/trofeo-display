@@ -3,6 +3,7 @@ package com.myobd.data
 import com.myobd.model.AppStatus
 import com.myobd.model.CanFrame
 import com.myobd.model.ObdPidValue
+import com.myobd.model.UdsDidResult
 import com.myobd.net.CanGatewayClient
 import com.myobd.net.SendResult
 import kotlinx.coroutines.CancellationException
@@ -30,6 +31,12 @@ data class DiagState(
     val dtcs: List<String>? = null,
     /** Emissions monitor bitmap from the last read; null until the first read. */
     val monitors: String? = null,
+    /** VIN from the last `/api/vin` read; null until read. */
+    val vin: String? = null,
+    /** Last UDS ReadDataByIdentifier result; null until read. */
+    val udsDid: UdsDidResult? = null,
+    /** Last UDS SecurityAccess outcome; null until run. */
+    val udsUnlocked: Boolean? = null,
     /** Latest extra-PID values, keyed by PID text (e.g. `04`). */
     val livePids: Map<String, ObdPidValue> = emptyMap(),
     /** Last outcome or error message, shown on the Diag screen. */
@@ -225,6 +232,39 @@ class MyObdRepository(private val scope: CoroutineScope) {
 
     private fun setDiagMessage(message: String, isError: Boolean) {
         _diag.value = _diag.value.copy(busy = false, message = message, messageIsError = isError)
+    }
+
+    suspend fun readVin() {
+        val client = canClient ?: return setDiagMessage("not connected to the OBD gateway", isError = true)
+        _diag.value = _diag.value.copy(busy = true, message = null, messageIsError = false)
+        try {
+            val vin = client.fetchVin()
+            _diag.value = _diag.value.copy(vin = vin, busy = false)
+        } catch (e: Exception) {
+            setDiagMessage(e.message ?: "could not read VIN", isError = true)
+        }
+    }
+
+    suspend fun readUdsDid(did: String) {
+        val client = canClient ?: return setDiagMessage("not connected to the OBD gateway", isError = true)
+        _diag.value = _diag.value.copy(busy = true, message = null, messageIsError = false)
+        try {
+            val result = client.fetchUdsDid(did)
+            _diag.value = _diag.value.copy(udsDid = result, busy = false)
+        } catch (e: Exception) {
+            setDiagMessage(e.message ?: "could not read UDS DID", isError = true)
+        }
+    }
+
+    suspend fun securityAccess() {
+        val client = canClient ?: return setDiagMessage("not connected to the OBD gateway", isError = true)
+        _diag.value = _diag.value.copy(busy = true, message = null, messageIsError = false)
+        try {
+            val unlocked = client.securityAccess()
+            _diag.value = _diag.value.copy(udsUnlocked = unlocked, busy = false)
+        } catch (e: Exception) {
+            setDiagMessage(e.message ?: "UDS security access failed", isError = true)
+        }
     }
 
     fun clearFrames() {

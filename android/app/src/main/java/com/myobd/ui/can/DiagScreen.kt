@@ -12,8 +12,13 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
@@ -22,6 +27,7 @@ import com.myobd.data.DiagState
 import com.myobd.data.MyObdRepository
 import com.myobd.model.ObdPidValue
 import com.myobd.ui.theme.MyObdBad
+import com.myobd.ui.theme.MyObdTeal
 
 /** Human-readable labels for the extra PIDs queried on the Diag screen. */
 private val LIVE_PID_LABELS = mapOf(
@@ -38,6 +44,9 @@ fun DiagScreen(
     onClearDtc: () -> Unit,
     onReadReadiness: () -> Unit,
     onRefreshPids: () -> Unit,
+    onReadVin: () -> Unit,
+    onReadUdsDid: (String) -> Unit,
+    onSecurityAccess: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -62,6 +71,70 @@ fun DiagScreen(
         TroubleCodesSection(diag, onReadDtc, onClearDtc)
         ReadinessSection(diag, onReadReadiness)
         LivePidsSection(diag, onRefreshPids)
+        VehicleSection(diag, onReadVin, onReadUdsDid, onSecurityAccess)
+    }
+}
+
+@Composable
+private fun VehicleSection(
+    diag: DiagState,
+    onReadVin: () -> Unit,
+    onReadUdsDid: (String) -> Unit,
+    onSecurityAccess: () -> Unit,
+) {
+    var did by remember { mutableStateOf("F190") }
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Vehicle identity / UDS", style = MaterialTheme.typography.titleMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onReadVin, enabled = !diag.busy) { Text("Read VIN") }
+                Button(onClick = onSecurityAccess, enabled = !diag.busy) { Text("UDS unlock") }
+            }
+            Text(
+                "VIN: " + (diag.vin ?: "—"),
+                style = MaterialTheme.typography.bodyMedium,
+                fontFamily = FontFamily.Monospace,
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = did,
+                    onValueChange = { did = it },
+                    label = { Text("DID") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+                Button(onClick = { onReadUdsDid(did.trim()) }, enabled = !diag.busy) { Text("Read DID") }
+            }
+            val uds = diag.udsDid
+            if (uds != null) {
+                Text("DID ${uds.did}", style = MaterialTheme.typography.bodyMedium)
+                if (!uds.vin.isNullOrEmpty()) {
+                    Text(
+                        "VIN: ${uds.vin}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                }
+                if (uds.data.isNotEmpty()) {
+                    Text(
+                        uds.data,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                }
+            }
+            val unlocked = diag.udsUnlocked
+            if (unlocked != null) {
+                Text(
+                    if (unlocked) "UDS security: unlocked" else "UDS security: locked",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (unlocked) MyObdTeal else MyObdBad,
+                )
+            }
+        }
     }
 }
 

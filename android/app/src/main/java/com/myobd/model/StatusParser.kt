@@ -112,6 +112,31 @@ object StatusParser {
         return ReadinessReport(monitors = root.optString("monitors", ""))
     }
 
+    /** `GET /api/vin` → {"ok":true,"vin":"..."} */
+    fun parseVin(json: String): String {
+        val root = parseRoot(json, "vin")
+        requireOk(root, "vin")
+        return root.optString("vin", "")
+    }
+
+    /** `GET /api/uds/did?did=` → {"ok":true,"did":"F190","vin":"...","data":"..."} */
+    fun parseUdsDid(json: String): UdsDidResult {
+        val root = parseRoot(json, "uds/did")
+        requireOk(root, "uds/did")
+        return UdsDidResult(
+            did = root.optString("did", ""),
+            vin = if (root.isNull("vin")) null else root.optString("vin", ""),
+            data = root.optString("data", ""),
+        )
+    }
+
+    /** `POST /api/uds/security` → {"ok":true,"unlocked":true} */
+    fun parseUdsSecurity(json: String): Boolean {
+        val root = parseRoot(json, "uds/security")
+        requireOk(root, "uds/security")
+        return root.optBoolean("unlocked", false)
+    }
+
     private fun parseRoot(json: String, what: String): JSONObject {
         try {
             return JSONObject(json)

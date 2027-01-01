@@ -6,6 +6,7 @@ import com.myobd.model.DtcReport
 import com.myobd.model.ObdPidValue
 import com.myobd.model.ReadinessReport
 import com.myobd.model.StatusParser
+import com.myobd.model.UdsDidResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -127,6 +128,39 @@ class CanGatewayClient(
             val text = response.body?.string().orEmpty()
             ensureOk(response, text, "readiness")
             StatusParser.parseReadiness(text)
+        }
+    }
+
+    // ---- VIN / UDS ----------------------------------------------------------
+
+    /** Reads the VIN (OBD service 09 over ISO-TP). Throws on errors/timeouts. */
+    suspend fun fetchVin(): String = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url("$baseUrl/api/vin").get().build()
+        client.newCall(request).execute().use { response ->
+            val text = response.body?.string().orEmpty()
+            ensureOk(response, text, "vin")
+            StatusParser.parseVin(text)
+        }
+    }
+
+    /** UDS ReadDataByIdentifier (0x22) for one DID, e.g. `F190`. */
+    suspend fun fetchUdsDid(did: String): UdsDidResult = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url("$baseUrl/api/uds/did?did=$did").get().build()
+        client.newCall(request).execute().use { response ->
+            val text = response.body?.string().orEmpty()
+            ensureOk(response, text, "uds/did")
+            StatusParser.parseUdsDid(text)
+        }
+    }
+
+    /** UDS SecurityAccess (0x27) requestSeed/sendKey handshake. */
+    suspend fun securityAccess(): Boolean = withContext(Dispatchers.IO) {
+        val body = "".toRequestBody("text/plain".toMediaType())
+        val request = Request.Builder().url("$baseUrl/api/uds/security").post(body).build()
+        client.newCall(request).execute().use { response ->
+            val text = response.body?.string().orEmpty()
+            ensureOk(response, text, "uds/security")
+            StatusParser.parseUdsSecurity(text)
         }
     }
 

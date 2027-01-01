@@ -141,6 +141,9 @@ private fun CanConnectedContent(viewModel: MainViewModel) {
                     onClearDtc = { viewModel.clearDtc() },
                     onReadReadiness = { viewModel.readReadiness() },
                     onRefreshPids = { viewModel.refreshLivePids() },
+                    onReadVin = { viewModel.readVin() },
+                    onReadUdsDid = { did -> viewModel.readUdsDid(did) },
+                    onSecurityAccess = { viewModel.securityAccess() },
                 )
             }
         }
