@@ -603,6 +603,10 @@ esp_err_t web_start(void) {
     config.stack_size = 8192;
     config.max_open_sockets = 4;
     config.lru_purge_enable = true;
+    /* The default is 8 but the uris[] table below registers 11 handlers; the
+     * 9th (/api/vin) otherwise fails to register and web_start aborts before
+     * starting the TCP server. */
+    config.max_uri_handlers = 16;
 
     httpd_handle_t server = NULL;
     esp_err_t err = httpd_start(&server, &config);
