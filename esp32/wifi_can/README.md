@@ -137,6 +137,11 @@ Diagnostic endpoints: `/api/obd?pid=0C`, `/api/dtc`, `/api/dtc/clear`,
 `/api/vin`, `/api/uds/did?did=F190`, `/api/uds/security` (POST), and
 `/api/readiness`.
 
+> The HTTP server sets `config.max_uri_handlers = 16` (the IDF default is 8).
+> The URI table holds 11 entries; with the default the 9th (`/api/vin`) fails
+> to register — `/api/vin` and `/api/uds/*` answer 404 and the raw-CAN TCP
+> server (started after the registration loop) never runs.
+
 ## Raw CAN TCP protocol
 
 Connect with `nc` or a small socket client:

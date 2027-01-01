@@ -30,3 +30,6 @@ Thumbs.db
 .vscode/
 .idea/
 *.swp
+
+# local MQTT credentials for the bench CLI
+mqtt_env.sh
