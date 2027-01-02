@@ -331,6 +331,33 @@ esp_err_t wifi_save_ap(const char *ssid, const char *password) {
     return err;
 }
 
+esp_err_t wifi_save_ap_chan(const char *ssid, const char *password,
+                            uint8_t channel) {
+    if (channel < 1u || channel > 13u) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    nvs_handle_t h;
+    esp_err_t err = nvs_open(NVS_NS, NVS_READWRITE, &h);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = nvs_set_str(h, NVS_KEY_AP_SSID, ssid);
+    if (err == ESP_OK) {
+        err = nvs_set_str(h, NVS_KEY_AP_PASS, password);
+    }
+    if (err == ESP_OK) {
+        err = nvs_set_u8(h, NVS_KEY_MODE, 1);
+    }
+    if (err == ESP_OK) {
+        err = nvs_set_u8(h, NVS_KEY_AP_CHAN, channel);
+    }
+    if (err == ESP_OK) {
+        err = nvs_commit(h);
+    }
+    nvs_close(h);
+    return err;
+}
+
 esp_err_t wifi_cfg_clear(void) {
     nvs_handle_t h;
     esp_err_t err = nvs_open(NVS_NS, NVS_READWRITE, &h);

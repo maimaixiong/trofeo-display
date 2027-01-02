@@ -1,9 +1,12 @@
 #include "web.h"
 
+#include "app_cfg.h"
 #include "can_bus.h"
+#include "mqtt.h"
 #include "uds.h"
 #include "wifi.h"
 
+#include <ctype.h>
 #include <errno.h>
 #include <stdarg.h>
 #include <stdbool.h>
@@ -13,6 +16,7 @@
 
 #include "esp_http_server.h"
 #include "esp_log.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -454,6 +458,460 @@ static esp_err_t api_uds_security_post(httpd_req_t *req) {
     return send_json(req, "200 OK", "{\"ok\":true,\"unlocked\":true}");
 }
 
+/* ---- runtime-config endpoints (WiFi / poll / MQTT / CAN baud) ------------
+ * Additive: the existing endpoints above are untouched. Settings that need a
+ * reboot (WiFi, MQTT, CAN baud) are persisted to NVS first, the JSON response
+ * is flushed, then esp_restart() runs ~300 ms later from a one-shot timer so
+ * the client always receives the reply. With an empty NVS every GET reports
+ * the sdkconfig-derived defaults, i.e. exactly today's behaviour. */
+
+enum { BODY_OK = 0, BODY_EMPTY, BODY_TOO_LARGE, BODY_READ_ERR };
+
+/* Read the whole request body into buf (NUL-terminated). Fails without
+ * reading when the body is empty or larger than cap-1 bytes. */
+static int httpd_read_body(httpd_req_t *req, char *buf, size_t cap) {
+    if (req->content_len <= 0) {
+        return BODY_EMPTY;
+    }
+    if (req->content_len >= (int)cap) {
+        return BODY_TOO_LARGE;
+    }
+    size_t received = 0;
+    while (received < (size_t)req->content_len) {
+        int ret = httpd_req_recv(req, buf + received,
+                                 (size_t)req->content_len - received);
+        if (ret <= 0) {
+            if (ret == HTTPD_SOCK_ERR_TIMEOUT) {
+                continue;
+            }
+            return BODY_READ_ERR;
+        }
+        received += (size_t)ret;
+    }
+    buf[received] = '\0';
+    return BODY_OK;
+}
+
+static esp_err_t send_body_error(httpd_req_t *req, int body_result,
+                                 const char *error) {
+    switch (body_result) {
+    case BODY_TOO_LARGE:
+        return send_json(req, "413 Payload Too Large",
+                         "{\"ok\":false,\"error\":\"body too large\"}");
+    case BODY_EMPTY:
+        return send_json(req, "400 Bad Request",
+                         "{\"ok\":false,\"error\":\"empty body\"}");
+    default:
+        break;
+    }
+    char msg[128];
+    snprintf(msg, sizeof(msg), "{\"ok\":false,\"error\":\"%s\"}", error);
+    return send_json(req, "400 Bad Request", msg);
+}
+
+/* Extract "key":"value" from one small flat JSON object. Defensive: fails on
+ * malformed input and never writes past cap-1 bytes (same style as mqtt.c). */
+static bool json_find_string(const char *json, const char *key, char *out,
+                             size_t cap) {
+    if (json == NULL || key == NULL || out == NULL || cap == 0) {
+        return false;
+    }
+    out[0] = '\0';
+    char pattern[24];
+    int n = snprintf(pattern, sizeof(pattern), "\"%s\"", key);
+    if (n <= 0 || (size_t)n >= sizeof(pattern)) {
+        return false; /* key name too long to search for */
+    }
+    const char *p = strstr(json, pattern);
+    if (p == NULL) {
+        return false;
+    }
+    p += (size_t)n;
+    while (*p == ' ' || *p == '\t') {
+        p++;
+    }
+    if (*p != ':') {
+        return false;
+    }
+    p++;
+    while (*p == ' ' || *p == '\t') {
+        p++;
+    }
+    if (*p != '"') {
+        return false;
+    }
+    p++;
+    size_t j = 0;
+    bool closed = false;
+    while (*p != '\0' && j + 1u < cap) {
+        if (*p == '"') {
+            closed = true;
+            break;
+        }
+        if (*p == '\\' && p[1] != '\0') {
+            p++; /* copy the escaped character verbatim */
+        }
+        out[j++] = *p++;
+    }
+    out[j] = '\0';
+    return closed;
+}
+
+/* Extract the numeric value of "key" (3 or "3"), parsed as decimal. */
+static bool json_find_number(const char *json, const char *key, uint32_t *out) {
+    if (json == NULL || key == NULL || out == NULL) {
+        return false;
+    }
+    char pattern[24];
+    int n = snprintf(pattern, sizeof(pattern), "\"%s\"", key);
+    if (n <= 0 || (size_t)n >= sizeof(pattern)) {
+        return false;
+    }
+    const char *p = strstr(json, pattern);
+    if (p == NULL) {
+        return false;
+    }
+    p += (size_t)n;
+    while (*p == ' ' || *p == '\t') {
+        p++;
+    }
+    if (*p != ':') {
+        return false;
+    }
+    p++;
+    while (*p == ' ' || *p == '\t') {
+        p++;
+    }
+    if (*p == '"') {
+        p++; /* tolerate {"interval_ms":"500"} as well as {"interval_ms":500} */
+    }
+    char *end = NULL;
+    unsigned long value = strtoul(p, &end, 10);
+    if (end == p) {
+        return false;
+    }
+    *out = (uint32_t)value;
+    return true;
+}
+
+/* Extract a JSON boolean: "key":true|false (or the quoted "true"/"false"). */
+static bool json_find_bool(const char *json, const char *key, bool *out) {
+    if (json == NULL || key == NULL || out == NULL) {
+        return false;
+    }
+    char pattern[24];
+    int n = snprintf(pattern, sizeof(pattern), "\"%s\"", key);
+    if (n <= 0 || (size_t)n >= sizeof(pattern)) {
+        return false;
+    }
+    const char *p = strstr(json, pattern);
+    if (p == NULL) {
+        return false;
+    }
+    p += (size_t)n;
+    while (*p == ' ' || *p == '\t') {
+        p++;
+    }
+    if (*p != ':') {
+        return false;
+    }
+    p++;
+    while (*p == ' ' || *p == '\t') {
+        p++;
+    }
+    if (*p == '"') {
+        p++;
+    }
+    if (strncmp(p, "true", 4) == 0) {
+        *out = true;
+        return true;
+    }
+    if (strncmp(p, "false", 5) == 0) {
+        *out = false;
+        return true;
+    }
+    return false;
+}
+
+static void settings_restart_cb(void *arg) {
+    (void)arg;
+    ESP_LOGW(TAG, "restarting to apply saved settings");
+    esp_restart();
+}
+
+/* The JSON response has already been sent by the time this runs; reboot after
+ * ~300 ms so the client receives the body before the board goes down. */
+static void schedule_restart(void) {
+    static esp_timer_handle_t restart_timer;
+    if (restart_timer == NULL) {
+        const esp_timer_create_args_t args = {
+            .callback = settings_restart_cb,
+            .name = "settings_restart",
+        };
+        if (esp_timer_create(&args, &restart_timer) != ESP_OK) {
+            ESP_LOGE(TAG, "restart timer create failed; restarting now");
+            esp_restart();
+            return;
+        }
+    }
+    esp_timer_start_once(restart_timer, 300000); /* 300 ms */
+}
+
+/* GET /api/wifi */
+static esp_err_t api_wifi_get(httpd_req_t *req) {
+    wifi_info_t wifi;
+    wifi_get_info(&wifi);
+
+    char mode[8];
+    snprintf(mode, sizeof(mode), "%s", wifi.mode);
+    for (char *p = mode; *p != '\0'; ++p) {
+        *p = (char)tolower((unsigned char)*p); /* "STA"/"AP" -> "sta"/"ap" */
+    }
+    char ssid[64];
+    json_escape(wifi.ssid, ssid, sizeof(ssid));
+
+    char buf[256];
+    snprintf(buf, sizeof(buf),
+             "{\"ok\":true,\"mode\":\"%s\",\"ssid\":\"%s\",\"ip\":\"%s\","
+             "\"connected\":%s,\"override\":%s}",
+             mode, ssid, wifi.ip, json_bool(wifi.connected),
+             json_bool(wifi_override_active()));
+    return send_json(req, "200 OK", buf);
+}
+
+/* POST /api/wifi  {"mode":"sta"|"ap","ssid":"X","password":"Y"[,"channel":N]} */
+static esp_err_t api_wifi_post(httpd_req_t *req) {
+    char body[640];
+    int r = httpd_read_body(req, body, sizeof(body));
+    if (r != BODY_OK) {
+        return send_body_error(req, r, "could not read body");
+    }
+
+    char mode[8] = "";
+    char ssid[40] = "";
+    char password[64] = "";
+    json_find_string(body, "mode", mode, sizeof(mode));
+    json_find_string(body, "ssid", ssid, sizeof(ssid));
+    json_find_string(body, "password", password, sizeof(password));
+
+    if (strcmp(mode, "sta") != 0 && strcmp(mode, "ap") != 0) {
+        return send_json(req, "400 Bad Request",
+                         "{\"ok\":false,\"error\":\"mode must be \\\"sta\\\" "
+                         "or \\\"ap\\\"\"}");
+    }
+    size_t ssid_len = strlen(ssid);
+    if (ssid_len == 0 || ssid_len > 32) {
+        return send_json(req, "400 Bad Request",
+                         "{\"ok\":false,\"error\":\"ssid must be 1..32 "
+                         "characters\"}");
+    }
+
+    uint32_t channel = 0;
+    bool have_channel = json_find_number(body, "channel", &channel);
+    if (have_channel && (channel < 1u || channel > 13u)) {
+        return send_json(req, "400 Bad Request",
+                         "{\"ok\":false,\"error\":\"channel must be 1..13\"}");
+    }
+
+    esp_err_t err;
+    if (strcmp(mode, "sta") == 0) {
+        err = wifi_save_sta(ssid, password);
+    } else if (have_channel) {
+        err = wifi_save_ap_chan(ssid, password, (uint8_t)channel);
+    } else {
+        err = wifi_save_ap(ssid, password);
+    }
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "wifi save failed: %s", esp_err_to_name(err));
+        return send_json(req, "500 Internal Server Error",
+                         "{\"ok\":false,\"error\":\"could not save to NVS\"}");
+    }
+
+    ESP_LOGI(TAG, "WiFi %s override saved, restarting", mode);
+    esp_err_t sent = send_json(req, "200 OK", "{\"ok\":true,\"restarting\":true}");
+    schedule_restart();
+    return sent;
+}
+
+/* GET /api/poll */
+static esp_err_t api_poll_get(httpd_req_t *req) {
+    char buf[96];
+    snprintf(buf, sizeof(buf),
+             "{\"ok\":true,\"enabled\":%s,\"interval_ms\":%lu}",
+             json_bool(can_bus_obd_poll_enabled()),
+             (unsigned long)can_bus_obd_poll_interval_ms());
+    return send_json(req, "200 OK", buf);
+}
+
+/* POST /api/poll  {"interval_ms":N} and/or {"enable":B} (runtime, no reboot) */
+static esp_err_t api_poll_post(httpd_req_t *req) {
+    char body[128];
+    int r = httpd_read_body(req, body, sizeof(body));
+    if (r != BODY_OK) {
+        return send_body_error(req, r, "could not read body");
+    }
+
+    uint32_t interval = 0;
+    bool have_interval = json_find_number(body, "interval_ms", &interval);
+    bool enable = false;
+    bool have_enable = json_find_bool(body, "enable", &enable);
+
+    if (have_interval) {
+        if (interval > 10000u) {
+            return send_json(req, "400 Bad Request",
+                             "{\"ok\":false,\"error\":\"interval_ms must be "
+                             "0..10000 (0 = stop)\"}");
+        }
+        can_bus_set_obd_poll_interval_ms(interval);
+    }
+    if (have_enable) {
+        can_bus_set_obd_poll_enabled(enable);
+    }
+    if (!have_interval && !have_enable) {
+        return send_json(req, "400 Bad Request",
+                         "{\"ok\":false,\"error\":\"nothing to change: send "
+                         "interval_ms and/or enable\"}");
+    }
+
+    char buf[96];
+    snprintf(buf, sizeof(buf),
+             "{\"ok\":true,\"enabled\":%s,\"interval_ms\":%lu}",
+             json_bool(can_bus_obd_poll_enabled()),
+             (unsigned long)can_bus_obd_poll_interval_ms());
+    return send_json(req, "200 OK", buf);
+}
+
+/* GET /api/mqtt (password is never reported) */
+static esp_err_t api_mqtt_get(httpd_req_t *req) {
+    app_mqtt_cfg_t cfg;
+    app_cfg_mqtt_load(&cfg);
+#if !CONFIG_WIFI_CAN_MQTT_ENABLED
+    cfg.enabled = false; /* module compiled out: report it as disabled */
+#endif
+
+    char broker[256];
+    char username[128];
+    char base[128];
+    char device[128];
+    json_escape(cfg.broker, broker, sizeof(broker));
+    json_escape(cfg.username, username, sizeof(username));
+    json_escape(cfg.base_topic, base, sizeof(base));
+    json_escape(cfg.device_id, device, sizeof(device));
+
+    char buf[768];
+    snprintf(buf, sizeof(buf),
+             "{\"ok\":true,\"enabled\":%s,\"broker\":\"%s\",\"port\":%u,"
+             "\"username\":\"%s\",\"base_topic\":\"%s\",\"device_id\":\"%s\","
+             "\"connected\":%s}",
+             json_bool(cfg.enabled), broker, (unsigned)cfg.port, username,
+             base, device, json_bool(mqtt_is_connected()));
+    return send_json(req, "200 OK", buf);
+}
+
+/* POST /api/mqtt  {"enabled":B,"broker":"...","port":N,"username":"...",
+ *                  "password":"...","base_topic":"...","device_id":"..."}
+ * Password is write-only. Applies on the next reboot. */
+static esp_err_t api_mqtt_post(httpd_req_t *req) {
+#if !CONFIG_WIFI_CAN_MQTT_ENABLED
+    (void)req;
+    return send_json(req, "400 Bad Request",
+                     "{\"ok\":false,\"error\":\"MQTT not compiled in\"}");
+#else
+    char body[768];
+    int r = httpd_read_body(req, body, sizeof(body));
+    if (r != BODY_OK) {
+        return send_body_error(req, r, "could not read body");
+    }
+
+    /* Start from the current effective config so omitted fields keep their
+     * values; apply only the fields the client actually sent. */
+    app_mqtt_cfg_t cfg;
+    app_cfg_mqtt_load(&cfg);
+
+    bool value;
+    if (json_find_bool(body, "enabled", &value)) {
+        cfg.enabled = value;
+    }
+    char str[128];
+    if (json_find_string(body, "broker", str, sizeof(str))) {
+        strlcpy(cfg.broker, str, sizeof(cfg.broker));
+    }
+    uint32_t port = 0;
+    if (json_find_number(body, "port", &port)) {
+        if (port < 1u || port > 65535u) {
+            return send_json(req, "400 Bad Request",
+                             "{\"ok\":false,\"error\":\"port must be "
+                             "1..65535\"}");
+        }
+        cfg.port = (uint16_t)port;
+    }
+    if (json_find_string(body, "username", str, sizeof(str))) {
+        strlcpy(cfg.username, str, sizeof(cfg.username));
+    }
+    if (json_find_string(body, "password", str, sizeof(str))) {
+        strlcpy(cfg.password, str, sizeof(cfg.password));
+    }
+    if (json_find_string(body, "base_topic", str, sizeof(str))) {
+        strlcpy(cfg.base_topic, str, sizeof(cfg.base_topic));
+    }
+    if (json_find_string(body, "device_id", str, sizeof(str))) {
+        strlcpy(cfg.device_id, str, sizeof(cfg.device_id));
+    }
+
+    esp_err_t err = app_cfg_mqtt_save(&cfg);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "mqtt save failed: %s", esp_err_to_name(err));
+        return send_json(req, "500 Internal Server Error",
+                         "{\"ok\":false,\"error\":\"could not save to NVS\"}");
+    }
+
+    ESP_LOGI(TAG, "MQTT config saved, restarting");
+    esp_err_t sent = send_json(req, "200 OK", "{\"ok\":true,\"restarting\":true}");
+    schedule_restart();
+    return sent;
+#endif
+}
+
+/* GET /api/can */
+static esp_err_t api_can_get(httpd_req_t *req) {
+    char buf[64];
+    snprintf(buf, sizeof(buf), "{\"ok\":true,\"baud_kbps\":%lu}",
+             (unsigned long)app_cfg_can_baud_kbps());
+    return send_json(req, "200 OK", buf);
+}
+
+/* POST /api/can  {"baud_kbps":125|250|500|1000} (applies on the next reboot) */
+static esp_err_t api_can_post(httpd_req_t *req) {
+    char body[64];
+    int r = httpd_read_body(req, body, sizeof(body));
+    if (r != BODY_OK) {
+        return send_body_error(req, r, "could not read body");
+    }
+
+    uint32_t kbps = 0;
+    if (!json_find_number(body, "baud_kbps", &kbps)) {
+        return send_json(req, "400 Bad Request",
+                         "{\"ok\":false,\"error\":\"baud_kbps required\"}");
+    }
+    if (!app_cfg_can_baud_allowed(kbps)) {
+        return send_json(req, "400 Bad Request",
+                         "{\"ok\":false,\"error\":\"baud_kbps must be 125, "
+                         "250, 500 or 1000\"}");
+    }
+
+    esp_err_t err = app_cfg_can_baud_save(kbps);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "can baud save failed: %s", esp_err_to_name(err));
+        return send_json(req, "500 Internal Server Error",
+                         "{\"ok\":false,\"error\":\"could not save to NVS\"}");
+    }
+
+    ESP_LOGI(TAG, "CAN baud %lu kbit/s saved, restarting", (unsigned long)kbps);
+    esp_err_t sent = send_json(req, "200 OK", "{\"ok\":true,\"restarting\":true}");
+    schedule_restart();
+    return sent;
+}
+
 static bool tcp_send_all(int sock, const void *data, size_t len) {
     const uint8_t *p = data;
     while (len > 0) {
@@ -603,10 +1061,10 @@ esp_err_t web_start(void) {
     config.stack_size = 8192;
     config.max_open_sockets = 4;
     config.lru_purge_enable = true;
-    /* The default is 8 but the uris[] table below registers 11 handlers; the
-     * 9th (/api/vin) otherwise fails to register and web_start aborts before
-     * starting the TCP server. */
-    config.max_uri_handlers = 16;
+    /* The default is 8 but the uris[] table below registers 19 handlers (11
+     * original + 8 settings endpoints); a too-small value makes registration
+     * fail and web_start aborts before starting the TCP server. */
+    config.max_uri_handlers = 24;
 
     httpd_handle_t server = NULL;
     esp_err_t err = httpd_start(&server, &config);
@@ -627,6 +1085,15 @@ esp_err_t web_start(void) {
         {.uri = "/api/vin", .method = HTTP_GET, .handler = api_vin_get, .user_ctx = NULL},
         {.uri = "/api/uds/did", .method = HTTP_GET, .handler = api_uds_did_get, .user_ctx = NULL},
         {.uri = "/api/uds/security", .method = HTTP_POST, .handler = api_uds_security_post, .user_ctx = NULL},
+        /* Runtime-configurable settings (NVS-persisted; see app_cfg.c) */
+        {.uri = "/api/wifi", .method = HTTP_GET, .handler = api_wifi_get, .user_ctx = NULL},
+        {.uri = "/api/wifi", .method = HTTP_POST, .handler = api_wifi_post, .user_ctx = NULL},
+        {.uri = "/api/poll", .method = HTTP_GET, .handler = api_poll_get, .user_ctx = NULL},
+        {.uri = "/api/poll", .method = HTTP_POST, .handler = api_poll_post, .user_ctx = NULL},
+        {.uri = "/api/mqtt", .method = HTTP_GET, .handler = api_mqtt_get, .user_ctx = NULL},
+        {.uri = "/api/mqtt", .method = HTTP_POST, .handler = api_mqtt_post, .user_ctx = NULL},
+        {.uri = "/api/can", .method = HTTP_GET, .handler = api_can_get, .user_ctx = NULL},
+        {.uri = "/api/can", .method = HTTP_POST, .handler = api_can_post, .user_ctx = NULL},
     };
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); ++i) {
         err = httpd_register_uri_handler(server, &uris[i]);

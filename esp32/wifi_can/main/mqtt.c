@@ -1,5 +1,6 @@
 #include "mqtt.h"
 
+#include "app_cfg.h"
 #include "can_bus.h"
 #include "uds.h"
 #include "wifi.h"
@@ -91,16 +92,20 @@ static const char *mqtt_hostname(void) {
 #endif
 }
 
-static void mqtt_build_prefix(void) {
-    const char *device = CONFIG_WIFI_CAN_MQTT_DEVICE_ID;
+/* Build "<base_topic>/<device_id>" from the already-resolved values returned
+ * by app_cfg_mqtt_load() (NVS override over sdkconfig; both are guaranteed
+ * non-empty by that resolver, but defend anyway). */
+static void mqtt_build_prefix(const char *base_topic, const char *device) {
+    if (base_topic == NULL || base_topic[0] == '\0') {
+        base_topic = "myobd";
+    }
     if (device == NULL || device[0] == '\0') {
         device = mqtt_hostname();
     }
     if (device == NULL || device[0] == '\0') {
         device = "myobd";
     }
-    snprintf(s_prefix, sizeof(s_prefix), "%s/%s",
-             CONFIG_WIFI_CAN_MQTT_BASE_TOPIC, device);
+    snprintf(s_prefix, sizeof(s_prefix), "%s/%s", base_topic, device);
 }
 
 /* True when the event topic equals <prefix><suffix>. */
@@ -872,13 +877,24 @@ esp_err_t mqtt_start(void) {
     if (s_client != NULL) {
         return ESP_OK;
     }
-    const char *broker = CONFIG_WIFI_CAN_MQTT_BROKER;
+
+    /* Effective config: NVS "cfg" override per field over the sdkconfig
+     * defaults. With an empty/missing NVS this is exactly the old
+     * CONFIG_WIFI_CAN_MQTT_* behaviour. */
+    app_mqtt_cfg_t mc;
+    app_cfg_mqtt_load(&mc);
+    if (!mc.enabled) {
+        ESP_LOGI(TAG, "MQTT disabled by runtime config; not starting the client");
+        return ESP_OK;
+    }
+
+    const char *broker = mc.broker;
     if (broker == NULL || broker[0] == '\0') {
         ESP_LOGW(TAG, "MQTT enabled but broker address is empty; skipping");
         return ESP_OK;
     }
 
-    mqtt_build_prefix();
+    mqtt_build_prefix(mc.base_topic, mc.device_id);
 
     s_diag_queue = xQueueCreate(MQTT_DIAG_QUEUE_LEN, sizeof(mqtt_diag_req_t));
     if (s_diag_queue == NULL) {
@@ -895,11 +911,11 @@ esp_err_t mqtt_start(void) {
     }
     snprintf(s_client_id, sizeof(s_client_id), "%s", client_id);
 
-    const char *username = CONFIG_WIFI_CAN_MQTT_USERNAME;
-    const char *password = CONFIG_WIFI_CAN_MQTT_PASSWORD;
+    const char *username = mc.username;
+    const char *password = mc.password;
 
-    snprintf(s_uri, sizeof(s_uri), "mqtt://%s:%d",
-             broker, CONFIG_WIFI_CAN_MQTT_PORT);
+    snprintf(s_uri, sizeof(s_uri), "mqtt://%s:%u",
+             broker, (unsigned)mc.port);
     snprintf(s_lwt_topic, sizeof(s_lwt_topic), "%s/online", s_prefix);
 
     esp_mqtt_client_config_t cfg = {

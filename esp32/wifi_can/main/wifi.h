@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stdint.h>
 
 #include "esp_err.h"
 
@@ -24,6 +25,10 @@ bool wifi_override_active(void);
  * are additive: with nothing saved the sdkconfig values are used unchanged. */
 esp_err_t wifi_save_sta(const char *ssid, const char *password);
 esp_err_t wifi_save_ap(const char *ssid, const char *password);
+
+/* Like wifi_save_ap but also persists the AP channel (1..13). */
+esp_err_t wifi_save_ap_chan(const char *ssid, const char *password,
+                            uint8_t channel);
 
 /* Erase the NVS wifi namespace so the sdkconfig defaults apply again. */
 esp_err_t wifi_cfg_clear(void);

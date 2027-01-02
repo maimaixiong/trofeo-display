@@ -1,3 +1,4 @@
+#include "app_cfg.h"
 #include "can_bus.h"
 #include "board.h"
 #include "isotp.h"
@@ -321,6 +322,22 @@ static void can_obd_poll_task(void *arg) {
     }
 }
 
+/* Map a kbit/s value to the ESP-IDF TWAI timing constants. Unknown values
+ * (which app_cfg_can_baud_kbps() never returns) fall back to 500 kbit/s. */
+static twai_timing_config_t can_timing_for_baud(uint32_t kbps) {
+    switch (kbps) {
+    case 125u:
+        return (twai_timing_config_t)TWAI_TIMING_CONFIG_125KBITS();
+    case 250u:
+        return (twai_timing_config_t)TWAI_TIMING_CONFIG_250KBITS();
+    case 1000u:
+        return (twai_timing_config_t)TWAI_TIMING_CONFIG_1MBITS();
+    case 500u:
+    default:
+        return (twai_timing_config_t)TWAI_TIMING_CONFIG_500KBITS();
+    }
+}
+
 esp_err_t can_bus_init(void) {
     if (s_initialized) {
         return ESP_OK;
@@ -349,7 +366,11 @@ esp_err_t can_bus_init(void) {
         TWAI_MODE_NORMAL);
     general.tx_queue_len = CAN_BUS_TX_QUEUE_LEN;
     general.rx_queue_len = 32;
-    twai_timing_config_t timing = TWAI_TIMING_CONFIG_500KBITS();
+    /* Baud from the NVS "cfg" override (set via POST /api/can); with an
+     * empty/missing NVS this is the 500 kbit/s sdkconfig-equivalent default,
+     * so boot behaviour is unchanged. Any read failure falls back to 500. */
+    uint32_t baud_kbps = app_cfg_can_baud_kbps();
+    twai_timing_config_t timing = can_timing_for_baud(baud_kbps);
     twai_filter_config_t filter = TWAI_FILTER_CONFIG_ACCEPT_ALL();
 
     err = twai_driver_install(&general, &timing, &filter);
@@ -364,8 +385,9 @@ esp_err_t can_bus_init(void) {
     }
 
     s_initialized = true;
-    ESP_LOGI(TAG, "CAN 500 kbit/s ready: TX=GPIO%d RX=GPIO%d STB=GPIO%d",
-             IBMU_CAN_TX_GPIO, IBMU_CAN_RX_GPIO, IBMU_CAN_STB_GPIO);
+    ESP_LOGI(TAG, "CAN %lu kbit/s ready: TX=GPIO%d RX=GPIO%d STB=GPIO%d",
+             (unsigned long)baud_kbps, IBMU_CAN_TX_GPIO, IBMU_CAN_RX_GPIO,
+             IBMU_CAN_STB_GPIO);
     return ESP_OK;
 }
 

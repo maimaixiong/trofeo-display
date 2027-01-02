@@ -47,7 +47,8 @@ typedef struct {
     bool obd_seen;
 } can_bus_status_t;
 
-/* Install the TWAI driver at 500 kbit/s and create the internal queues. */
+/* Install the TWAI driver and create the internal queues. Baud comes from the
+ * NVS "cfg" override (500 kbit/s default; see app_cfg_can_baud_kbps). */
 esp_err_t can_bus_init(void);
 
 /* Start the continuous RX, TX and OBD-II request tasks. */
