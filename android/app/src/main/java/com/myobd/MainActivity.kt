@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,6 +40,7 @@ import com.myobd.ui.can.CanDashboardScreen
 import com.myobd.ui.can.CanLogScreen
 import com.myobd.ui.can.DiagScreen
 import com.myobd.ui.can.SendFrameScreen
+import com.myobd.ui.SettingsScreen
 import com.myobd.ui.theme.MyObdTheme
 import com.myobd.vm.MainViewModel
 
@@ -88,6 +90,7 @@ private fun CanConnectedContent(viewModel: MainViewModel) {
     val status by viewModel.status.collectAsStateWithLifecycle()
     val frames by viewModel.frames.collectAsStateWithLifecycle()
     val diag by viewModel.diag.collectAsStateWithLifecycle()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
     var selectedTab by remember { mutableIntStateOf(0) }
 
     Scaffold(
@@ -127,6 +130,12 @@ private fun CanConnectedContent(viewModel: MainViewModel) {
                     icon = { Icon(Icons.Filled.Build, contentDescription = null) },
                     label = { Text("Diag") },
                 )
+                NavigationBarItem(
+                    selected = selectedTab == 4,
+                    onClick = { selectedTab = 4 },
+                    icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
+                    label = { Text("Settings") },
+                )
             }
         },
     ) { padding ->
@@ -135,7 +144,7 @@ private fun CanConnectedContent(viewModel: MainViewModel) {
                 0 -> CanDashboardScreen(status = status)
                 1 -> CanLogScreen(frames = frames, onClear = { viewModel.clearFrames() })
                 2 -> SendFrameScreen(onSend = { viewModel.sendFrame(it) })
-                else -> DiagScreen(
+                3 -> DiagScreen(
                     diag = diag,
                     onReadDtc = { viewModel.readDtc() },
                     onClearDtc = { viewModel.clearDtc() },
@@ -144,6 +153,30 @@ private fun CanConnectedContent(viewModel: MainViewModel) {
                     onReadVin = { viewModel.readVin() },
                     onReadUdsDid = { did -> viewModel.readUdsDid(did) },
                     onSecurityAccess = { viewModel.securityAccess() },
+                )
+                else -> SettingsScreen(
+                    settings = settings,
+                    onLoad = { viewModel.loadSettings() },
+                    onWifiChange = { mode, ssid, password -> viewModel.setWifiEdit(mode, ssid, password) },
+                    onMqttChange = { enabled, broker, port, username, password, baseTopic, deviceId ->
+                        viewModel.setMqttEdit(enabled, broker, port, username, password, baseTopic, deviceId)
+                    },
+                    onCanBaudChange = { kbps -> viewModel.setCanBaudEdit(kbps) },
+                    onPollChange = { enabled, interval -> viewModel.setPollEdit(enabled, interval) },
+                    onSaveWifi = { viewModel.saveWifi(settings.editWifiMode, settings.editWifiSsid, settings.editWifiPassword) },
+                    onSaveMqtt = {
+                        viewModel.saveMqtt(
+                            settings.editMqttEnabled,
+                            settings.editMqttBroker,
+                            settings.editMqttPort,
+                            settings.editMqttUsername,
+                            settings.editMqttPassword,
+                            settings.editMqttBaseTopic,
+                            settings.editMqttDeviceId,
+                        )
+                    },
+                    onSaveCanBaud = { viewModel.saveCanBaud(settings.editCanBaud) },
+                    onApplyPoll = { viewModel.applyPoll(settings.editPollInterval, settings.editPollEnabled) },
                 )
             }
         }

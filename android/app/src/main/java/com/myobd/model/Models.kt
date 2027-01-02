@@ -111,3 +111,36 @@ data class UdsDidResult(
     /** Identifier bytes as space-separated hex. */
     val data: String,
 )
+
+/** Response of `GET /api/wifi`: the gateway's current Wi-Fi configuration. */
+data class WifiSettings(
+    /** Connection mode, `sta` (client) or `ap` (hotspot). */
+    val mode: String,
+    /** SSID the board is associated with (STA) or broadcasts (AP). */
+    val ssid: String,
+    /** Current IP address, empty when not yet assigned. */
+    val ip: String,
+    /** Whether the STA interface has an active link. */
+    val connected: Boolean,
+    /** Whether a manual override configuration is active. */
+    val override: Boolean,
+)
+
+/** Response of `GET /api/mqtt`: the gateway's current MQTT configuration. */
+data class MqttSettings(
+    val enabled: Boolean,
+    val broker: String,
+    val port: Int,
+    val username: String,
+    val baseTopic: String,
+    val deviceId: String,
+    /** Whether the broker connection is currently up. */
+    val connected: Boolean,
+)
+
+/** Response of `GET /api/poll`: the gateway's current OBD poll settings. */
+data class PollSettings(
+    val enabled: Boolean,
+    /** Poll interval in milliseconds; 0 stops polling. */
+    val intervalMs: Int,
+)

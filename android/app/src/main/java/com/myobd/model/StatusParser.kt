@@ -137,6 +137,62 @@ object StatusParser {
         return root.optBoolean("unlocked", false)
     }
 
+    /** `GET /api/wifi` → {"ok":true,"mode":"sta","ssid":"...","ip":"...","connected":true,"override":true} */
+    fun parseWifi(json: String): WifiSettings {
+        val root = parseRoot(json, "wifi")
+        requireOk(root, "wifi")
+        return WifiSettings(
+            mode = root.optString("mode", ""),
+            ssid = root.optString("ssid", ""),
+            ip = root.optString("ip", ""),
+            connected = root.optBoolean("connected", false),
+            override = root.optBoolean("override", false),
+        )
+    }
+
+    /** `GET /api/mqtt` → {"ok":true,"enabled":B,"broker":"...","port":N,...} (never carries a password). */
+    fun parseMqtt(json: String): MqttSettings {
+        val root = parseRoot(json, "mqtt")
+        requireOk(root, "mqtt")
+        return MqttSettings(
+            enabled = root.optBoolean("enabled", false),
+            broker = root.optString("broker", ""),
+            port = root.optInt("port", 0),
+            username = root.optString("username", ""),
+            baseTopic = root.optString("base_topic", ""),
+            deviceId = root.optString("device_id", ""),
+            connected = root.optBoolean("connected", false),
+        )
+    }
+
+    /** `GET /api/poll` → {"ok":true,"enabled":true,"interval_ms":200} */
+    fun parsePoll(json: String): PollSettings {
+        val root = parseRoot(json, "poll")
+        requireOk(root, "poll")
+        return PollSettings(
+            enabled = root.optBoolean("enabled", false),
+            intervalMs = root.optInt("interval_ms", 0),
+        )
+    }
+
+    /** `GET /api/can` → {"ok":true,"baud_kbps":500} */
+    fun parseCanBaud(json: String): Int {
+        val root = parseRoot(json, "can")
+        requireOk(root, "can")
+        return root.optInt("baud_kbps", 0)
+    }
+
+    /**
+     * Ack of a config POST that is applied immediately or after a reboot:
+     * {"ok":true,"restarting":true}. Returns true when the board accepted the
+     * change; throws with the firmware's `error` text otherwise.
+     */
+    fun parseAck(json: String): Boolean {
+        val root = parseRoot(json, "ack")
+        requireOk(root, "ack")
+        return true
+    }
+
     private fun parseRoot(json: String, what: String): JSONObject {
         try {
             return JSONObject(json)
